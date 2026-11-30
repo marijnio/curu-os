@@ -10,6 +10,14 @@
 
 Stories run through diegetic workplace tools — **Messages**, **Mail**, **File Explorer**, and **Notes** (resizable multi-window desktop with search, notification chimes, and autosave) — powered by **Ink (`inkjs`)**, **Markdown**, **images**, and **audio**.
 
+## Screenshots
+
+![Curu-OS desktop workspace showing Messages and File Explorer](docs/assets/screenshot-workspace.png)
+*Multi-window desktop workspace with **Messages** (chat threads, attachments, and unread alerts) alongside **File Explorer** (folder navigation and rendered Markdown briefings).*
+
+![Curu-OS Mail inbox and Director Inspector](docs/assets/screenshot-mail-inspector.png)
+***Mail** with flagged threads, attachments, and branching Ink reply actions alongside the **Director Inspector** (`Ctrl/Cmd + Shift + D`) for live Ink variables, knot jumping, checkpoints, and event logs.*
+
 ## Tech Stack
 
 - **Frontend:** Vite, React 19, TypeScript, Tailwind CSS v4
