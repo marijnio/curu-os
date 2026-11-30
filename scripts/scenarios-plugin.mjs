@@ -156,15 +156,20 @@ export function curuScenariosPlugin({ scenariosDir, isExternal = false }) {
         if (lower.endsWith('.ink')) {
           try {
             const scenarioDir = findScenarioSubdir(normalized, resolvedScenariosDir);
-            const targets = scenarioDir ? resolveScenarioEntrypoints(scenarioDir) : [normalized];
-            const toCompile = targets.length > 0 ? targets : [normalized];
+            const targets = scenarioDir
+              ? resolveScenarioEntrypoints(scenarioDir)
+              : [{ inkPath: normalized, baseDir: path.dirname(normalized), locale: null }];
+            const toCompile =
+              targets.length > 0
+                ? targets
+                : [{ inkPath: normalized, baseDir: path.dirname(normalized), locale: null }];
             for (const target of toCompile) {
               const { outPath, warnings } = compileInkFile(
-                target,
-                scenarioDir || path.dirname(target)
+                target.inkPath,
+                target.baseDir
               );
               server.config.logger.info(
-                `[curu-scenarios] recompiled ${path.relative(process.cwd(), target)} -> ${path.relative(process.cwd(), outPath)}`
+                `[curu-scenarios] recompiled ${path.relative(process.cwd(), target.inkPath)} -> ${path.relative(process.cwd(), outPath)}`
               );
               for (const w of warnings) {
                 server.config.logger.warn(`[curu-scenarios] warning: ${w}`);

@@ -23,7 +23,14 @@ import type {
   ScenarioLocale,
   ScenarioManifest,
 } from '../types/scenario';
-import { getTranslations, resolveLocale } from '../engine/i18n';
+import {
+  detectBrowserAppLocale,
+  getTranslations,
+  isSupportedAppLocale,
+  normalizeScenarioLocale,
+  resolveAppLocale,
+  type AppLocale,
+} from '../engine/i18n';
 import {
   fetchAuthStatus,
   submitLogin,
@@ -34,7 +41,9 @@ import {
   AuthRequiredError,
   fetchScenarioIndex,
   loadScenarioBundle,
+  resolveScenarioVariant,
   type ScenarioSummary,
+  type ScenarioVariantSummary,
 } from '../engine/scenarioLoader';
 import { playNotificationChime } from '../engine/soundEffects';
 import {
@@ -53,6 +62,102 @@ import {
 const STORAGE_PREFIX = 'curu-os:v2:';
 const ACTIVE_SCENARIO_KEY = 'curu-os:v2:active-scenario';
 const CHECKPOINTS_PREFIX = 'curu-os:v2:checkpoints:';
+const APP_LOCALE_KEY = 'curu-os:v2:app-locale';
+
+function loadInitialAppLocale(): AppLocale {
+  try {
+    const stored = localStorage.getItem(APP_LOCALE_KEY);
+    if (isSupportedAppLocale(stored)) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage access errors gracefully
+  }
+  return detectBrowserAppLocale();
+}
+
+function makeSnapshotKey(scenarioId: string, locale: ScenarioLocale): string {
+  return `${STORAGE_PREFIX}${scenarioId}:${normalizeScenarioLocale(locale)}`;
+}
+
+function makeLegacySnapshotKey(scenarioId: string): string {
+  return `${STORAGE_PREFIX}${scenarioId}`;
+}
+
+function makeCheckpointsKey(scenarioId: string, locale: ScenarioLocale): string {
+  return `${CHECKPOINTS_PREFIX}${scenarioId}:${normalizeScenarioLocale(locale)}`;
+}
+
+function makeLegacyCheckpointsKey(scenarioId: string): string {
+  return `${CHECKPOINTS_PREFIX}${scenarioId}`;
+}
+
+function readSnapshotRaw(
+  scenarioId: string,
+  locale: ScenarioLocale,
+  defaultLocale?: ScenarioLocale
+): string | null {
+  try {
+    const scoped = localStorage.getItem(makeSnapshotKey(scenarioId, locale));
+    if (scoped) return scoped;
+
+    const normLocale = normalizeScenarioLocale(locale);
+    const normDefault = defaultLocale
+      ? normalizeScenarioLocale(defaultLocale)
+      : normLocale;
+    if (normLocale === normDefault) {
+      const legacy = localStorage.getItem(makeLegacySnapshotKey(scenarioId));
+      if (!legacy) return null;
+      const parsed = JSON.parse(legacy) as Partial<PersistedSnapshot>;
+      if (
+        !parsed.scenarioLocale ||
+        normalizeScenarioLocale(parsed.scenarioLocale) === normLocale
+      ) {
+        return legacy;
+      }
+    }
+  } catch {
+    // Ignore storage access or parse errors gracefully
+  }
+  return null;
+}
+
+function readActiveScenario(): { scenarioId: string; locale?: ScenarioLocale } | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SCENARIO_KEY);
+    if (!raw) return null;
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw) as { scenarioId?: unknown; locale?: unknown };
+      if (typeof parsed.scenarioId === 'string' && parsed.scenarioId.trim()) {
+        return {
+          scenarioId: parsed.scenarioId.trim(),
+          locale:
+            typeof parsed.locale === 'string' && parsed.locale.trim()
+              ? normalizeScenarioLocale(parsed.locale)
+              : undefined,
+        };
+      }
+      return null;
+    }
+    return { scenarioId: raw };
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveScenario(scenarioId: string, locale: ScenarioLocale): void {
+  try {
+    localStorage.setItem(
+      ACTIVE_SCENARIO_KEY,
+      JSON.stringify({
+        scenarioId,
+        locale: normalizeScenarioLocale(locale),
+      })
+    );
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
 
 export type AppPhase =
   | 'booting'
@@ -172,6 +277,7 @@ function resetTransientQueues(): void {
 }
 
 export interface PersistedSnapshot {
+  scenarioLocale?: ScenarioLocale;
   inkStateJson: string;
   clockMinutes: number;
   dayLabel: string;
@@ -198,10 +304,13 @@ export interface PersistedSnapshot {
 
 export function getSavedScenarioMeta(
   scenarioId: string,
+  locale?: ScenarioLocale,
+  defaultLocale?: ScenarioLocale,
   variableName = 'player_name'
 ): SavedScenarioMeta | null {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${scenarioId}`);
+    const targetLocale = normalizeScenarioLocale(locale ?? defaultLocale);
+    const raw = readSnapshotRaw(scenarioId, targetLocale, defaultLocale);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Partial<PersistedSnapshot>;
     if (typeof saved.inkStateJson !== 'string') return null;
@@ -234,44 +343,80 @@ export function getSavedScenarioMeta(
 
 export function getResumableScenario(
   availableScenarios: ScenarioSummary[]
-): { scenario: ScenarioSummary; savedMeta: SavedScenarioMeta } | null {
+): {
+  scenario: ScenarioSummary;
+  locale: ScenarioLocale;
+  variant: ScenarioVariantSummary;
+  savedMeta: SavedScenarioMeta;
+} | null {
   if (availableScenarios.length === 0) return null;
 
-  const readMeta = (sc: ScenarioSummary): SavedScenarioMeta | null => {
+  const readMeta = (
+    sc: ScenarioSummary,
+    loc: ScenarioLocale
+  ): SavedScenarioMeta | null => {
+    const variant = resolveScenarioVariant(sc, loc);
     const varName =
-      normalizePlayerPrompt(sc.playerPrompt, resolveLocale(sc.locale))
-        ?.variableName ?? 'player_name';
-    return getSavedScenarioMeta(sc.id, varName);
+      normalizePlayerPrompt(variant.playerPrompt, variant.locale)?.variableName ??
+      'player_name';
+    return getSavedScenarioMeta(sc.id, variant.locale, sc.defaultLocale, varName);
   };
 
-  try {
-    const activeId = localStorage.getItem(ACTIVE_SCENARIO_KEY);
-    if (activeId) {
-      const activeScenario = availableScenarios.find((sc) => sc.id === activeId);
-      if (activeScenario) {
-        const activeMeta = readMeta(activeScenario);
-        if (activeMeta) {
-          return { scenario: activeScenario, savedMeta: activeMeta };
-        }
+  const active = readActiveScenario();
+  if (active) {
+    const activeScenario = availableScenarios.find(
+      (sc) => sc.id === active.scenarioId
+    );
+    if (activeScenario) {
+      const targetLoc = active.locale ?? activeScenario.defaultLocale;
+      const variant = resolveScenarioVariant(activeScenario, targetLoc);
+      const activeMeta = readMeta(activeScenario, variant.locale);
+      if (activeMeta) {
+        return {
+          scenario: activeScenario,
+          locale: variant.locale,
+          variant,
+          savedMeta: activeMeta,
+        };
       }
     }
-  } catch {
-    // Ignore storage access errors gracefully
   }
 
-  let best: { scenario: ScenarioSummary; savedMeta: SavedScenarioMeta; ts: number } | null =
-    null;
+  let best: {
+    scenario: ScenarioSummary;
+    locale: ScenarioLocale;
+    variant: ScenarioVariantSummary;
+    savedMeta: SavedScenarioMeta;
+    ts: number;
+  } | null = null;
+
   for (const sc of availableScenarios) {
-    const meta = readMeta(sc);
-    if (!meta) continue;
-    const parsedTs = meta.savedAt ? Date.parse(meta.savedAt) : Number.NaN;
-    const ts = Number.isFinite(parsedTs) ? parsedTs : 0;
-    if (!best || ts > best.ts) {
-      best = { scenario: sc, savedMeta: meta, ts };
+    for (const loc of sc.availableLocales) {
+      const variant = resolveScenarioVariant(sc, loc);
+      const meta = readMeta(sc, variant.locale);
+      if (!meta) continue;
+      const parsedTs = meta.savedAt ? Date.parse(meta.savedAt) : Number.NaN;
+      const ts = Number.isFinite(parsedTs) ? parsedTs : 0;
+      if (!best || ts > best.ts) {
+        best = {
+          scenario: sc,
+          locale: variant.locale,
+          variant,
+          savedMeta: meta,
+          ts,
+        };
+      }
     }
   }
 
-  return best ? { scenario: best.scenario, savedMeta: best.savedMeta } : null;
+  return best
+    ? {
+        scenario: best.scenario,
+        locale: best.locale,
+        variant: best.variant,
+        savedMeta: best.savedMeta,
+      }
+    : null;
 }
 
 export interface CheckpointRecord {
@@ -315,7 +460,7 @@ function bringWindowToFront(
 }
 
 function createDefaultWindows(
-  locale?: ScenarioLocale
+  locale?: AppLocale | ScenarioLocale
 ): Record<AppId, WindowState> {
   const apps = getTranslations(locale).apps;
   return {
@@ -372,12 +517,29 @@ function createDefaultWindows(
   };
 }
 
-function loadCheckpointsFromStorage(scenarioId: string): CheckpointRecord[] {
+function loadCheckpointsFromStorage(
+  scenarioId: string,
+  locale: ScenarioLocale,
+  defaultLocale?: ScenarioLocale
+): CheckpointRecord[] {
   try {
-    const raw = localStorage.getItem(`${CHECKPOINTS_PREFIX}${scenarioId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CheckpointRecord[]) : [];
+    const scoped = localStorage.getItem(makeCheckpointsKey(scenarioId, locale));
+    if (scoped) {
+      const parsed = JSON.parse(scoped);
+      return Array.isArray(parsed) ? (parsed as CheckpointRecord[]) : [];
+    }
+
+    const normLocale = normalizeScenarioLocale(locale);
+    const normDefault = defaultLocale
+      ? normalizeScenarioLocale(defaultLocale)
+      : normLocale;
+    if (normLocale === normDefault) {
+      const legacy = localStorage.getItem(makeLegacyCheckpointsKey(scenarioId));
+      if (!legacy) return [];
+      const parsed = JSON.parse(legacy);
+      return Array.isArray(parsed) ? (parsed as CheckpointRecord[]) : [];
+    }
+    return [];
   } catch {
     return [];
   }
@@ -385,13 +547,22 @@ function loadCheckpointsFromStorage(scenarioId: string): CheckpointRecord[] {
 
 function persistCheckpointsToStorage(
   scenarioId: string,
-  checkpoints: CheckpointRecord[]
+  locale: ScenarioLocale,
+  checkpoints: CheckpointRecord[],
+  defaultLocale?: ScenarioLocale
 ): void {
   try {
     localStorage.setItem(
-      `${CHECKPOINTS_PREFIX}${scenarioId}`,
+      makeCheckpointsKey(scenarioId, locale),
       JSON.stringify(checkpoints)
     );
+    const normLocale = normalizeScenarioLocale(locale);
+    const normDefault = defaultLocale
+      ? normalizeScenarioLocale(defaultLocale)
+      : normLocale;
+    if (normLocale === normDefault) {
+      localStorage.removeItem(makeLegacyCheckpointsKey(scenarioId));
+    }
   } catch {
     // Ignore storage quota errors gracefully
   }
@@ -406,6 +577,8 @@ function buildInitialFiles(manifest: ScenarioManifest, startTime: string): Virtu
         ...entry,
         path: normalized,
         id: normalized,
+        assetScope:
+          entry.assetScope ?? (manifest.isMultilingualOverlay ? 'locale' : 'root'),
         unlockedAt: startTime,
         opened: false,
       };
@@ -415,7 +588,8 @@ function buildInitialFiles(manifest: ScenarioManifest, startTime: string): Virtu
 function buildInitialNotes(
   manifest: ScenarioManifest,
   startTimeStr: string,
-  templateVars: Record<string, string>
+  templateVars: Record<string, string>,
+  appLocale: AppLocale
 ): NoteItem[] {
   if (Array.isArray(manifest.initialNotes) && manifest.initialNotes.length > 0) {
     return manifest.initialNotes.map((entry, idx) => ({
@@ -428,7 +602,7 @@ function buildInitialNotes(
   return [
     {
       id: 'note_default',
-      title: getTranslations(manifest.locale).notes.defaultNoteTitle,
+      title: getTranslations(appLocale).notes.defaultNoteTitle,
       content: '',
       updatedAt: startTimeStr,
     },
@@ -472,15 +646,18 @@ function matchesEmailHookTarget(email: EmailMessage, target: string): boolean {
 
 export interface OsState {
   // App lifecycle & auth
+  appLocale: AppLocale;
   appPhase: AppPhase;
   authEnabled: boolean;
   isAuthenticated: boolean;
   authError: string | null;
   pendingScenarioId: string | null;
+  pendingScenarioLocale: ScenarioLocale | null;
   isLoading: boolean;
   loadError: string | null;
   availableScenarios: ScenarioSummary[];
   scenarioId: string;
+  scenarioLocale: ScenarioLocale;
   manifest: ScenarioManifest | null;
   compiledFrom: 'ink' | 'json' | null;
   compilerWarnings: string[];
@@ -539,18 +716,23 @@ export interface OsState {
   checkpoints: CheckpointRecord[];
 
   // Actions
+  setAppLocale: (locale: AppLocale) => void;
   initApp: () => Promise<void>;
   login: (password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   openStartScreen: () => void;
-  openScenarioSelector: (preselectId?: string) => void;
-  beginScenario: (scenarioId: string) => void;
+  openScenarioSelector: (preselectId?: string, preselectLocale?: ScenarioLocale) => void;
+  beginScenario: (scenarioId: string, locale?: ScenarioLocale) => void;
   loadScenario: (
     scenarioId: string,
-    opts?: { forceReset?: boolean; playerVariables?: Record<string, string> }
+    opts?: {
+      locale?: ScenarioLocale;
+      forceReset?: boolean;
+      playerVariables?: Record<string, string>;
+    }
   ) => Promise<void>;
   resetProgress: (opts?: { returnToSetup?: boolean }) => Promise<void>;
-  clearScenarioProgress: (scenarioId: string) => void;
+  clearScenarioProgress: (scenarioId: string, locale?: ScenarioLocale) => void;
 
   // Window actions
   openApp: (appId: AppId) => void;
@@ -794,7 +976,11 @@ export const useOsStore = create<OsState>((set, get) => {
       notify?: boolean;
     }
   ): VirtualFile {
-    const normalized = normalizeScenarioPath(rawPath);
+    const trimmedRaw = rawPath.trim();
+    const forcedRoot = trimmedRaw.startsWith('@shared/');
+    const normalized = normalizeScenarioPath(
+      forcedRoot ? trimmedRaw.slice('@shared/'.length) : trimmedRaw
+    );
     const state = get();
     const existing = state.files.find((f) => f.id === normalized);
     const catalogEntry = state.manifest?.files.find(
@@ -817,6 +1003,11 @@ export const useOsStore = create<OsState>((set, get) => {
       return existing;
     }
 
+    const assetScope = forcedRoot
+      ? 'root'
+      : catalogEntry?.assetScope ??
+        (state.manifest?.isMultilingualOverlay ? 'locale' : 'root');
+
     const created: VirtualFile = {
       id: normalized,
       path: normalized,
@@ -826,6 +1017,7 @@ export const useOsStore = create<OsState>((set, get) => {
       sizeLabel: catalogEntry?.sizeLabel,
       duration: catalogEntry?.duration,
       transcript: catalogEntry?.transcript,
+      assetScope,
       unlockedAt: clockStr,
       opened: false,
       receivedVia: opts?.receivedVia,
@@ -836,7 +1028,7 @@ export const useOsStore = create<OsState>((set, get) => {
     }));
 
     if (opts?.notify) {
-      const t = getTranslations(state.manifest?.locale);
+      const t = getTranslations(state.appLocale);
       pushNotification(
         'explorer',
         t.notifications.newFileTitle,
@@ -878,6 +1070,7 @@ export const useOsStore = create<OsState>((set, get) => {
     const state = get();
     if (!storyInstance || !state.scenarioId) return null;
     return {
+      scenarioLocale: state.scenarioLocale,
       inkStateJson: storyInstance.state.ToJson(),
       clockMinutes: state.clockMinutes,
       dayLabel: state.dayLabel,
@@ -907,12 +1100,19 @@ export const useOsStore = create<OsState>((set, get) => {
     const state = get();
     const snapshot = buildCurrentSnapshot();
     if (!snapshot || !state.scenarioId) return;
+    const loc = normalizeScenarioLocale(state.scenarioLocale);
+    const defaultLoc = normalizeScenarioLocale(
+      state.manifest?.defaultLocale ?? state.scenarioLocale
+    );
     try {
       localStorage.setItem(
-        `${STORAGE_PREFIX}${state.scenarioId}`,
+        makeSnapshotKey(state.scenarioId, loc),
         JSON.stringify(snapshot)
       );
-      localStorage.setItem(ACTIVE_SCENARIO_KEY, state.scenarioId);
+      if (loc === defaultLoc) {
+        localStorage.removeItem(makeLegacySnapshotKey(state.scenarioId));
+      }
+      writeActiveScenario(state.scenarioId, loc);
     } catch {
       // Ignore storage quota errors gracefully
     }
@@ -920,6 +1120,7 @@ export const useOsStore = create<OsState>((set, get) => {
 
   function applySnapshot(saved: PersistedSnapshot, reason: string): boolean {
     const manifest = get().manifest;
+    const appLocale = get().appLocale;
     if (!storyInstance || !manifest) return false;
 
     storyInstance.state.LoadJson(saved.inkStateJson);
@@ -944,7 +1145,7 @@ export const useOsStore = create<OsState>((set, get) => {
         : [
             {
               id: 'note_default',
-              title: getTranslations(manifest.locale).notes.defaultNoteTitle,
+              title: getTranslations(appLocale).notes.defaultNoteTitle,
               content: '',
               updatedAt: formatClock24(saved.clockMinutes),
             },
@@ -973,8 +1174,9 @@ export const useOsStore = create<OsState>((set, get) => {
     set({
       appPhase: 'desktop',
       pendingScenarioId: null,
+      pendingScenarioLocale: null,
       isLoading: false,
-      windows: createDefaultWindows(manifest.locale),
+      windows: createDefaultWindows(appLocale),
       focusedApp: 'messages',
       nextZIndex: 25,
       toasts: [],
@@ -991,7 +1193,18 @@ export const useOsStore = create<OsState>((set, get) => {
       activeEmailId: null,
       sendingEmailChoice: null,
       mailSyncing: false,
-      files: saved.files,
+      files: (saved.files ?? []).map((f) => {
+        const match = manifest.files.find(
+          (mf) => normalizeScenarioPath(mf.path) === normalizeScenarioPath(f.path)
+        );
+        return {
+          ...f,
+          assetScope:
+            f.assetScope ??
+            match?.assetScope ??
+            (manifest.isMultilingualOverlay ? 'locale' : 'root'),
+        };
+      }),
       selectedFolder: 'Documents',
       selectedFileId: saved.files[0]?.id ?? null,
       notes,
@@ -1047,7 +1260,7 @@ export const useOsStore = create<OsState>((set, get) => {
       );
 
     if (shouldCreateNewEmail) {
-      const t = getTranslations(state.manifest?.locale);
+      const t = getTranslations(state.appLocale);
       const newEmail: EmailMessage = {
         id: makeId('mail'),
         senderId: beat.senderId,
@@ -1121,7 +1334,7 @@ export const useOsStore = create<OsState>((set, get) => {
     }));
 
     if (!isViewingThisThread && msg.sender === 'contact') {
-      const t = getTranslations(state.manifest?.locale);
+      const t = getTranslations(state.appLocale);
       const sender = state.contacts.find((c) => c.id === msg.contactId);
       const preview =
         msg.kind === 'voice_note'
@@ -1229,7 +1442,7 @@ export const useOsStore = create<OsState>((set, get) => {
             }));
 
             if (!notesVisible) {
-              const t = getTranslations(state.manifest?.locale);
+              const t = getTranslations(state.appLocale);
               pushNotification('notes', t.notifications.newNoteTitle, newNote.title, {
                 noteId: newNote.id,
               });
@@ -1603,7 +1816,7 @@ export const useOsStore = create<OsState>((set, get) => {
             subject:
               interpolatedSubject ??
               (emailSenderChanged
-                ? getTranslations(get().manifest?.locale).notifications.followUpSubject
+                ? getTranslations(get().appLocale).notifications.followUpSubject
                 : undefined),
             line,
             attachments: parsed.attachments,
@@ -1726,16 +1939,21 @@ export const useOsStore = create<OsState>((set, get) => {
     });
   }
 
+  const initialAppLocale = loadInitialAppLocale();
+
   return {
+    appLocale: initialAppLocale,
     appPhase: 'booting',
     authEnabled: false,
     isAuthenticated: false,
     authError: null,
     pendingScenarioId: null,
+    pendingScenarioLocale: null,
     isLoading: true,
     loadError: null,
     availableScenarios: [],
     scenarioId: 'demo',
+    scenarioLocale: 'en',
     manifest: null,
     compiledFrom: null,
     compilerWarnings: [],
@@ -1743,7 +1961,7 @@ export const useOsStore = create<OsState>((set, get) => {
     templateVars: {},
     savedProgressVersion: 0,
 
-    windows: createDefaultWindows(),
+    windows: createDefaultWindows(initialAppLocale),
     focusedApp: 'messages',
     nextZIndex: 25,
     startMenuOpen: false,
@@ -1785,6 +2003,32 @@ export const useOsStore = create<OsState>((set, get) => {
     sessionStartedAt: null,
     debugLogs: [],
     checkpoints: [],
+
+    setAppLocale: (locale) => {
+      const next = resolveAppLocale(locale);
+      try {
+        localStorage.setItem(APP_LOCALE_KEY, next);
+      } catch {
+        // Ignore storage errors gracefully
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = next;
+      }
+      const nextApps = getTranslations(next).apps;
+      set((state) => {
+        const nextWindows = { ...state.windows };
+        for (const id of Object.keys(nextWindows) as AppId[]) {
+          nextWindows[id] = {
+            ...nextWindows[id],
+            title: nextApps[id] ?? nextWindows[id].title,
+          };
+        }
+        return {
+          appLocale: next,
+          windows: nextWindows,
+        };
+      });
+    },
 
     initApp: async () => {
       if (initStarted) return;
@@ -1920,7 +2164,7 @@ export const useOsStore = create<OsState>((set, get) => {
       });
     },
 
-    openScenarioSelector: (preselectId) => {
+    openScenarioSelector: (preselectId, preselectLocale) => {
       sessionToken += 1;
       resetTransientQueues();
 
@@ -1929,6 +2173,8 @@ export const useOsStore = create<OsState>((set, get) => {
         loadError: null,
         pendingScenarioId:
           preselectId ?? state.scenarioId ?? state.availableScenarios[0]?.id ?? null,
+        pendingScenarioLocale:
+          preselectLocale ?? (preselectId ? null : state.scenarioLocale),
         startMenuOpen: false,
         notificationsOpen: false,
         typingContactId: null,
@@ -1938,20 +2184,26 @@ export const useOsStore = create<OsState>((set, get) => {
       }));
     },
 
-    beginScenario: (scenarioId) => {
-      const scenario = get().availableScenarios.find((s) => s.id === scenarioId);
-      const prompt = normalizePlayerPrompt(
-        scenario?.playerPrompt,
-        resolveLocale(scenario?.locale)
-      );
+    beginScenario: (scenarioId, locale) => {
+      const state = get();
+      const scenario = state.availableScenarios.find((s) => s.id === scenarioId);
+      const variant = scenario
+        ? resolveScenarioVariant(scenario, locale ?? state.appLocale)
+        : null;
+      const targetLocale = variant?.locale ?? normalizeScenarioLocale(locale ?? state.appLocale);
+      const prompt = normalizePlayerPrompt(variant?.playerPrompt, state.appLocale);
       if (prompt) {
         set({
           appPhase: 'scenario_setup',
           pendingScenarioId: scenarioId,
+          pendingScenarioLocale: targetLocale,
           loadError: null,
         });
       } else {
-        void get().loadScenario(scenarioId, { forceReset: true });
+        void state.loadScenario(scenarioId, {
+          locale: targetLocale,
+          forceReset: true,
+        });
       }
     },
 
@@ -1971,12 +2223,23 @@ export const useOsStore = create<OsState>((set, get) => {
       });
 
       try {
-        const bundle = await loadScenarioBundle(scenarioId);
+        const requestedLocale = opts?.locale ?? get().appLocale;
+        const bundle = await loadScenarioBundle(scenarioId, requestedLocale);
         const { manifest, story, compiledFrom, compilerWarnings } = bundle;
         storyInstance = story;
 
         const resolvedId = manifest.id || scenarioId;
-        const checkpoints = loadCheckpointsFromStorage(resolvedId);
+        const resolvedLocale = normalizeScenarioLocale(
+          manifest.resolvedLocale ?? manifest.locale
+        );
+        const defaultLocale = normalizeScenarioLocale(
+          manifest.defaultLocale ?? resolvedLocale
+        );
+        const checkpoints = loadCheckpointsFromStorage(
+          resolvedId,
+          resolvedLocale,
+          defaultLocale
+        );
 
         const startMinutes = parseClockMinutes(manifest.startTime || '09:00');
         const startTimeStr = formatClock24(startMinutes);
@@ -1995,6 +2258,7 @@ export const useOsStore = create<OsState>((set, get) => {
 
         set({
           scenarioId: resolvedId,
+          scenarioLocale: resolvedLocale,
           manifest,
           compiledFrom,
           compilerWarnings,
@@ -2002,11 +2266,14 @@ export const useOsStore = create<OsState>((set, get) => {
         });
 
         if (opts?.forceReset) {
-          localStorage.removeItem(`${STORAGE_PREFIX}${resolvedId}`);
+          localStorage.removeItem(makeSnapshotKey(resolvedId, resolvedLocale));
+          if (resolvedLocale === defaultLocale) {
+            localStorage.removeItem(makeLegacySnapshotKey(resolvedId));
+          }
         }
 
         const savedRaw = !opts?.forceReset
-          ? localStorage.getItem(`${STORAGE_PREFIX}${resolvedId}`)
+          ? readSnapshotRaw(resolvedId, resolvedLocale, defaultLocale)
           : null;
 
         if (savedRaw) {
@@ -2015,14 +2282,17 @@ export const useOsStore = create<OsState>((set, get) => {
             if (
               applySnapshot(
                 saved,
-                `Restored saved session for "${manifest.title}"`
+                `Restored saved session for "${manifest.title}" (${resolvedLocale})`
               )
             ) {
-              localStorage.setItem(ACTIVE_SCENARIO_KEY, resolvedId);
+              writeActiveScenario(resolvedId, resolvedLocale);
               return;
             }
           } catch (restoreErr) {
-            localStorage.removeItem(`${STORAGE_PREFIX}${resolvedId}`);
+            localStorage.removeItem(makeSnapshotKey(resolvedId, resolvedLocale));
+            if (resolvedLocale === defaultLocale) {
+              localStorage.removeItem(makeLegacySnapshotKey(resolvedId));
+            }
             console.warn(
               'Starting fresh after incompatible saved Ink state:',
               restoreErr
@@ -2040,7 +2310,8 @@ export const useOsStore = create<OsState>((set, get) => {
             }
           }
         }
-        const prompt = normalizePlayerPrompt(manifest.playerPrompt);
+        const appLocale = get().appLocale;
+        const prompt = normalizePlayerPrompt(manifest.playerPrompt, appLocale);
         if (prompt && !resolvedVars[prompt.variableName] && prompt.defaultValue) {
           const cleanedDefault = sanitizePlayerInput(prompt.defaultValue);
           if (cleanedDefault) {
@@ -2072,7 +2343,8 @@ export const useOsStore = create<OsState>((set, get) => {
         const initialNotes = buildInitialNotes(
           manifest,
           startTimeStr,
-          initialTemplateVars
+          initialTemplateVars,
+          appLocale
         );
         const initialDayLabel = interpolateTemplate(
           manifest.dayLabel || 'Day 1',
@@ -2082,8 +2354,9 @@ export const useOsStore = create<OsState>((set, get) => {
         set({
           appPhase: 'desktop',
           pendingScenarioId: null,
+          pendingScenarioLocale: null,
           isLoading: false,
-          windows: createDefaultWindows(manifest.locale),
+          windows: createDefaultWindows(appLocale),
           focusedApp: 'messages',
           nextZIndex: 25,
           toasts: [],
@@ -2120,13 +2393,13 @@ export const useOsStore = create<OsState>((set, get) => {
               time: startTimeStr,
               realTime: sessionStartedAt,
               type: 'ink_line',
-              summary: `Loaded "${manifest.title}" (source: ${compiledFrom})`,
+              summary: `Loaded "${manifest.title}" [${resolvedLocale}] (source: ${compiledFrom})`,
             },
             ...injectedLogs,
           ],
         });
 
-        localStorage.setItem(ACTIVE_SCENARIO_KEY, resolvedId);
+        writeActiveScenario(resolvedId, resolvedLocale);
         drainStory();
       } catch (err) {
         if (err instanceof AuthRequiredError) {
@@ -2150,9 +2423,20 @@ export const useOsStore = create<OsState>((set, get) => {
     resetProgress: async (opts) => {
       const state = get();
       const id = state.scenarioId || 'demo';
-      if (opts?.returnToSetup && normalizePlayerPrompt(state.manifest?.playerPrompt)) {
-        localStorage.removeItem(`${STORAGE_PREFIX}${id}`);
-        if (localStorage.getItem(ACTIVE_SCENARIO_KEY) === id) {
+      const locale = state.scenarioLocale || 'en';
+      const defaultLocale = normalizeScenarioLocale(
+        state.manifest?.defaultLocale ?? locale
+      );
+      if (
+        opts?.returnToSetup &&
+        normalizePlayerPrompt(state.manifest?.playerPrompt, state.appLocale)
+      ) {
+        localStorage.removeItem(makeSnapshotKey(id, locale));
+        if (locale === defaultLocale) {
+          localStorage.removeItem(makeLegacySnapshotKey(id));
+        }
+        const active = readActiveScenario();
+        if (active?.scenarioId === id && (!active.locale || active.locale === locale)) {
           localStorage.removeItem(ACTIVE_SCENARIO_KEY);
         }
         sessionToken += 1;
@@ -2160,6 +2444,7 @@ export const useOsStore = create<OsState>((set, get) => {
         set((s) => ({
           appPhase: 'scenario_setup',
           pendingScenarioId: id,
+          pendingScenarioLocale: locale,
           savedProgressVersion: s.savedProgressVersion + 1,
           playerVariables: {},
           startMenuOpen: false,
@@ -2173,20 +2458,34 @@ export const useOsStore = create<OsState>((set, get) => {
         return;
       }
       await get().loadScenario(id, {
+        locale,
         forceReset: true,
         playerVariables: state.playerVariables,
       });
     },
 
-    clearScenarioProgress: (scenarioId) => {
+    clearScenarioProgress: (scenarioId, locale) => {
       if (!scenarioId) return;
-      localStorage.removeItem(`${STORAGE_PREFIX}${scenarioId}`);
-      if (localStorage.getItem(ACTIVE_SCENARIO_KEY) === scenarioId) {
+      const summary = get().availableScenarios.find((s) => s.id === scenarioId);
+      const defaultLocale = normalizeScenarioLocale(summary?.defaultLocale);
+      const targetLocale = normalizeScenarioLocale(locale ?? defaultLocale);
+
+      localStorage.removeItem(makeSnapshotKey(scenarioId, targetLocale));
+      if (targetLocale === defaultLocale) {
+        localStorage.removeItem(makeLegacySnapshotKey(scenarioId));
+      }
+      const active = readActiveScenario();
+      if (
+        active?.scenarioId === scenarioId &&
+        (!active.locale || active.locale === targetLocale)
+      ) {
         localStorage.removeItem(ACTIVE_SCENARIO_KEY);
       }
       set((state) => ({
         savedProgressVersion: state.savedProgressVersion + 1,
-        ...(state.scenarioId === scenarioId ? { playerVariables: {} } : {}),
+        ...(state.scenarioId === scenarioId && state.scenarioLocale === targetLocale
+          ? { playerVariables: {} }
+          : {}),
       }));
     },
 
@@ -2711,7 +3010,7 @@ export const useOsStore = create<OsState>((set, get) => {
     createNote: (title) => {
       const nowStr = formatClock24(get().clockMinutes);
       const count = get().notes.length + 1;
-      const t = getTranslations(get().manifest?.locale);
+      const t = getTranslations(get().appLocale);
       const note: NoteItem = {
         id: makeId('note'),
         title: title?.trim() || t.notes.newNoteTitle(count),
@@ -2843,11 +3142,12 @@ export const useOsStore = create<OsState>((set, get) => {
 
     saveCheckpoint: (name) => {
       const snapshot = buildCurrentSnapshot();
-      const scenarioId = get().scenarioId;
+      const state = get();
+      const scenarioId = state.scenarioId;
       if (!snapshot || !scenarioId) return;
 
       const clockStr = formatClock24(snapshot.clockMinutes);
-      const count = get().checkpoints.length + 1;
+      const count = state.checkpoints.length + 1;
       const record: CheckpointRecord = {
         id: makeId('cp'),
         name: name?.trim() || `Checkpoint ${count} (${clockStr})`,
@@ -2861,9 +3161,14 @@ export const useOsStore = create<OsState>((set, get) => {
         snapshot,
       };
 
-      const next = [record, ...get().checkpoints].slice(0, 25);
+      const next = [record, ...state.checkpoints].slice(0, 25);
       set({ checkpoints: next });
-      persistCheckpointsToStorage(scenarioId, next);
+      persistCheckpointsToStorage(
+        scenarioId,
+        state.scenarioLocale,
+        next,
+        state.manifest?.defaultLocale
+      );
       appendDebugLog('checkpoint', `Saved checkpoint: "${record.name}"`);
     },
 
@@ -2874,19 +3179,27 @@ export const useOsStore = create<OsState>((set, get) => {
     },
 
     deleteCheckpoint: (checkpointId) => {
-      const scenarioId = get().scenarioId;
-      const next = get().checkpoints.filter((c) => c.id !== checkpointId);
+      const state = get();
+      const scenarioId = state.scenarioId;
+      const next = state.checkpoints.filter((c) => c.id !== checkpointId);
       set({ checkpoints: next });
       if (scenarioId) {
-        persistCheckpointsToStorage(scenarioId, next);
+        persistCheckpointsToStorage(
+          scenarioId,
+          state.scenarioLocale,
+          next,
+          state.manifest?.defaultLocale
+        );
       }
     },
 
     exportSaveJson: () => {
+      const state = get();
       const snapshot = buildCurrentSnapshot();
       return JSON.stringify(
         {
-          scenarioId: get().scenarioId,
+          scenarioId: state.scenarioId,
+          scenarioLocale: state.scenarioLocale,
           exportedAt: new Date().toISOString(),
           snapshot,
         },
@@ -2899,6 +3212,7 @@ export const useOsStore = create<OsState>((set, get) => {
       try {
         const parsed = JSON.parse(rawJson) as {
           scenarioId?: string;
+          scenarioLocale?: string;
           snapshot?: PersistedSnapshot;
         } & Partial<PersistedSnapshot>;
 
@@ -2910,6 +3224,23 @@ export const useOsStore = create<OsState>((set, get) => {
 
         if (!snapshot || typeof snapshot.inkStateJson !== 'string') {
           return { ok: false, error: 'Invalid save JSON: missing snapshot.inkStateJson' };
+        }
+
+        const state = get();
+        const importedLocale = parsed.scenarioLocale ?? snapshot.scenarioLocale;
+        if (
+          importedLocale &&
+          normalizeScenarioLocale(importedLocale) !==
+            normalizeScenarioLocale(state.scenarioLocale)
+        ) {
+          const t = getTranslations(state.appLocale);
+          return {
+            ok: false,
+            error: t.language.localeMismatchError(
+              importedLocale,
+              state.scenarioLocale
+            ),
+          };
         }
 
         const ok = applySnapshot(snapshot, 'Imported save snapshot from JSON');

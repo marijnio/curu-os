@@ -2,9 +2,11 @@ import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
+  Globe,
   Layers,
   Loader2,
   Lock,
@@ -15,9 +17,17 @@ import {
   RotateCcw,
   User,
 } from 'lucide-react';
-import { getTranslations, resolveLocale } from '../../engine/i18n';
+import {
+  formatLanguageName,
+  formatLanguageNativeName,
+  selectAppLocale,
+  selectTranslations,
+} from '../../engine/i18n';
+import { resolveScenarioVariant } from '../../engine/scenarioLoader';
 import { normalizePlayerPrompt } from '../../engine/templateVars';
+import type { ScenarioLocale } from '../../types/scenario';
 import { getSavedScenarioMeta, useOsStore } from '../../store/useOsStore';
+import { LanguageSwitcher } from '../shared/LanguageSwitcher';
 
 export function LoginScreen() {
   const appPhase = useOsStore((s) => s.appPhase);
@@ -27,7 +37,9 @@ export function LoginScreen() {
   const loadError = useOsStore((s) => s.loadError);
   const availableScenarios = useOsStore((s) => s.availableScenarios);
   const pendingScenarioId = useOsStore((s) => s.pendingScenarioId);
-  const manifest = useOsStore((s) => s.manifest);
+  const pendingScenarioLocale = useOsStore((s) => s.pendingScenarioLocale);
+  const appLocale = useOsStore(selectAppLocale);
+  const t = useOsStore(selectTranslations);
 
   const initApp = useOsStore((s) => s.initApp);
   const login = useOsStore((s) => s.login);
@@ -44,6 +56,9 @@ export function LoginScreen() {
 
   const [selectedId, setSelectedId] = useState<string>(
     pendingScenarioId || availableScenarios[0]?.id || ''
+  );
+  const [selectedLocale, setSelectedLocale] = useState<ScenarioLocale>(
+    pendingScenarioLocale || appLocale
   );
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -69,22 +84,47 @@ export function LoginScreen() {
     availableScenarios.find((sc) => sc.id === selectedId) ??
     availableScenarios[0] ??
     null;
-  const activeLocale = resolveLocale(selectedScenario?.locale ?? manifest?.locale);
-  const t = getTranslations(activeLocale);
-  const activePrompt = normalizePlayerPrompt(
-    selectedScenario?.playerPrompt,
-    activeLocale
-  );
-  const savedMeta = selectedScenario
-    ? getSavedScenarioMeta(
-      selectedScenario.id,
-      activePrompt?.variableName ?? 'player_name'
-    )
+
+  // Keep selectedLocale aligned with the active scenario's available locales
+  useEffect(() => {
+    if (!selectedScenario) return;
+    if (
+      selectedScenario.id === pendingScenarioId &&
+      pendingScenarioLocale &&
+      selectedScenario.availableLocales.includes(pendingScenarioLocale)
+    ) {
+      setSelectedLocale(pendingScenarioLocale);
+      return;
+    }
+    const preferred = resolveScenarioVariant(selectedScenario, appLocale);
+    setSelectedLocale(preferred.locale);
+  }, [
+    selectedScenario,
+    pendingScenarioId,
+    pendingScenarioLocale,
+    appLocale,
+  ]);
+
+  const activeVariant = selectedScenario
+    ? resolveScenarioVariant(selectedScenario, selectedLocale)
     : null;
+  const activePrompt = normalizePlayerPrompt(
+    activeVariant?.playerPrompt,
+    appLocale
+  );
+  const savedMeta =
+    selectedScenario && activeVariant
+      ? getSavedScenarioMeta(
+          selectedScenario.id,
+          activeVariant.locale,
+          selectedScenario.defaultLocale,
+          activePrompt?.variableName ?? 'player_name'
+        )
+      : null;
 
   useEffect(() => {
     setConfirmReset(false);
-  }, [selectedScenario?.id]);
+  }, [selectedScenario?.id, activeVariant?.locale]);
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -111,23 +151,26 @@ export function LoginScreen() {
 
       {appPhase === 'login' && (
         <div className="w-full max-w-sm overflow-hidden rounded-[3px] border border-[#2b3b55] bg-white text-slate-900 shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-[3px] bg-[#0067c0] text-white shadow-2xs">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-3.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-[#0067c0] text-white shadow-2xs">
                 <Lock className="h-4 w-4" />
               </div>
-              <div>
-                <h1 className="text-sm font-semibold text-slate-900">
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-semibold text-slate-900">
                   {t.selector.workstationTitle}
                 </h1>
-                <p className="text-[11px] text-slate-500">
+                <p className="truncate text-[11px] text-slate-500">
                   {t.selector.accessRestricted}
                 </p>
               </div>
             </div>
-            <span className="rounded border border-slate-200 bg-[#f8f9fa] px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
-              AUTH
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <LanguageSwitcher variant="light" />
+              <span className="rounded border border-slate-200 bg-[#f8f9fa] px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+                AUTH
+              </span>
+            </div>
           </div>
 
           <form onSubmit={(e) => void handleLoginSubmit(e)} className="p-5 space-y-4 bg-white">
@@ -202,20 +245,20 @@ export function LoginScreen() {
       {appPhase === 'select_scenario' && (
         <div className="w-full max-w-3xl overflow-hidden rounded-[3px] border border-[#2b3b55] bg-white text-slate-900 shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
           {/* Header */}
-          <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3.5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-[3px] bg-[#0067c0] text-white shadow-2xs">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-3.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-[#0067c0] text-white shadow-2xs">
                 <Monitor className="h-4 w-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="text-sm font-semibold text-slate-900">Curu-OS</h1>
-                <p className="text-[11px] text-slate-500">
+                <p className="truncate text-[11px] text-slate-500">
                   {t.selector.selectScenarioPrompt}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => openStartScreen()}
@@ -228,6 +271,8 @@ export function LoginScreen() {
                 <Layers className="h-3 w-3 text-[#0067c0]" />
                 {t.selector.scenarioCount(availableScenarios.length)}
               </span>
+
+              <LanguageSwitcher variant="light" />
 
               {authEnabled && (
                 <button
@@ -272,37 +317,59 @@ export function LoginScreen() {
                 <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-200/80">
                   {availableScenarios.map((sc) => {
                     const isSelected = selectedScenario?.id === sc.id;
-                    const scLocale = resolveLocale(sc.locale);
-                    const scTranslations = getTranslations(scLocale);
-                    const scPrompt = normalizePlayerPrompt(sc.playerPrompt, scLocale);
-                    const scSaved = getSavedScenarioMeta(
-                      sc.id,
-                      scPrompt?.variableName ?? 'player_name'
+                    const rowVariant = resolveScenarioVariant(
+                      sc,
+                      isSelected ? selectedLocale : appLocale
                     );
+                    const hasAnySaved = sc.availableLocales.some((loc) => {
+                      const v = resolveScenarioVariant(sc, loc);
+                      const vPrompt = normalizePlayerPrompt(v.playerPrompt, appLocale);
+                      return Boolean(
+                        getSavedScenarioMeta(
+                          sc.id,
+                          v.locale,
+                          sc.defaultLocale,
+                          vPrompt?.variableName ?? 'player_name'
+                        )
+                      );
+                    });
 
                     return (
                       <button
                         key={sc.id}
                         type="button"
-                        onClick={() => setSelectedId(sc.id)}
-                        className={`flex w-full flex-col gap-1 border-l-[3px] px-4 py-3 text-left transition-colors cursor-pointer ${isSelected
+                        onClick={() => {
+                          setSelectedId(sc.id);
+                          const preferred = resolveScenarioVariant(sc, appLocale);
+                          setSelectedLocale(preferred.locale);
+                        }}
+                        className={`flex w-full flex-col gap-1 border-l-[3px] px-4 py-3 text-left transition-colors cursor-pointer ${
+                          isSelected
                             ? 'border-l-[#0067c0] bg-[#e5f1fb] text-slate-950'
                             : 'border-l-transparent text-slate-700 hover:bg-slate-100'
-                          }`}
+                        }`}
                       >
-                        <div className="text-xs font-semibold leading-snug text-slate-900">
-                          {sc.title}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-xs font-semibold leading-snug text-slate-900">
+                            {rowVariant.title}
+                          </div>
+                          {(sc.availableLocales.length > 1 ||
+                            sc.defaultLocale !== appLocale) && (
+                            <span className="shrink-0 rounded border border-slate-200 bg-white/90 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-slate-600">
+                              {sc.availableLocales.join(' · ')}
+                            </span>
+                          )}
                         </div>
-                        {sc.subtitle && (
+                        {rowVariant.subtitle && (
                           <div className="truncate text-[11px] text-slate-500">
-                            {sc.subtitle}
+                            {rowVariant.subtitle}
                           </div>
                         )}
-                        {scSaved && (
+                        {hasAnySaved && (
                           <div className="mt-1 flex items-center">
                             <span className="inline-flex items-center gap-1 rounded bg-[#e5f1fb] px-1.5 py-0.5 text-[10px] font-semibold text-[#005aa8] ring-1 ring-[#cde0f5]">
                               <Clock className="h-2.5 w-2.5" />
-                              {scTranslations.selector.inProgress}
+                              {t.selector.inProgress}
                             </span>
                           </div>
                         )}
@@ -314,22 +381,78 @@ export function LoginScreen() {
 
               {/* Right Column: Launch Panel */}
               <section className="relative flex flex-col justify-between bg-white p-5 md:col-span-3">
-                {selectedScenario && (
+                {selectedScenario && activeVariant && (
                   <div className="space-y-4">
                     <div>
                       <div className="text-base font-semibold leading-snug text-slate-900">
-                        {selectedScenario.title}
+                        {activeVariant.title}
                       </div>
-                      {selectedScenario.subtitle && (
+                      {activeVariant.subtitle && (
                         <div className="mt-0.5 text-xs font-medium text-[#0067c0]">
-                          {selectedScenario.subtitle}
+                          {activeVariant.subtitle}
                         </div>
                       )}
-                      {selectedScenario.description && (
+                      {activeVariant.description && (
                         <p className="mt-3 text-xs leading-relaxed text-slate-600">
-                          {selectedScenario.description}
+                          {activeVariant.description}
                         </p>
                       )}
+                    </div>
+
+                    {/* Scenario Language Selector */}
+                    <div className="rounded-[3px] border border-slate-200 bg-[#f8f9fa] px-3 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                          <Globe className="h-3.5 w-3.5 text-[#0067c0]" />
+                          {t.language.scenarioLanguageLabel}
+                        </span>
+
+                        {selectedScenario.availableLocales.length === 1 ? (
+                          <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            {formatLanguageName(activeVariant.locale, appLocale)}
+                          </span>
+                        ) : (
+                          <div className="relative inline-flex items-center">
+                            <select
+                              value={activeVariant.locale}
+                              onChange={(e) => setSelectedLocale(e.target.value)}
+                              aria-label={t.language.scenarioLanguageLabel}
+                              className="appearance-none rounded-[3px] border border-slate-300 bg-white py-1 pr-7 pl-2.5 text-xs font-medium text-slate-800 transition-colors outline-none hover:bg-slate-50 focus:border-[#0067c0] cursor-pointer"
+                            >
+                              {selectedScenario.availableLocales.map((loc) => {
+                                const locVariant = resolveScenarioVariant(
+                                  selectedScenario,
+                                  loc
+                                );
+                                const locPrompt = normalizePlayerPrompt(
+                                  locVariant.playerPrompt,
+                                  appLocale
+                                );
+                                const hasLocSaved = Boolean(
+                                  getSavedScenarioMeta(
+                                    selectedScenario.id,
+                                    loc,
+                                    selectedScenario.defaultLocale,
+                                    locPrompt?.variableName ?? 'player_name'
+                                  )
+                                );
+                                const nativeName = formatLanguageNativeName(loc);
+                                return (
+                                  <option key={loc} value={loc}>
+                                    {hasLocSaved
+                                      ? `${nativeName} (${t.selector.inProgress})`
+                                      : nativeName}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <ChevronDown
+                              className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {savedMeta ? (
@@ -357,7 +480,11 @@ export function LoginScreen() {
                             <button
                               type="button"
                               disabled={isLoading}
-                              onClick={() => void loadScenario(selectedScenario.id)}
+                              onClick={() =>
+                                void loadScenario(selectedScenario.id, {
+                                  locale: activeVariant.locale,
+                                })
+                              }
                               className="inline-flex flex-1 items-center justify-center gap-2 rounded-[3px] bg-[#0067c0] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#005aa8] disabled:opacity-50 cursor-pointer"
                             >
                               {isLoading ? (
@@ -393,7 +520,10 @@ export function LoginScreen() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  clearScenarioProgress(selectedScenario.id);
+                                  clearScenarioProgress(
+                                    selectedScenario.id,
+                                    activeVariant.locale
+                                  );
                                   setConfirmReset(false);
                                 }}
                                 className="rounded-[3px] bg-[#d93025] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#c5221f] cursor-pointer"
@@ -411,7 +541,11 @@ export function LoginScreen() {
                             type="button"
                             disabled={isLoading || !selectedScenario}
                             onClick={() =>
-                              selectedScenario && beginScenario(selectedScenario.id)
+                              selectedScenario &&
+                              beginScenario(
+                                selectedScenario.id,
+                                activeVariant.locale
+                              )
                             }
                             className="inline-flex flex-1 items-center justify-center gap-2 rounded-[3px] bg-[#0067c0] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#005aa8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                           >

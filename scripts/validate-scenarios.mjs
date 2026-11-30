@@ -11,9 +11,28 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.ogg', '.wav', '.m4a', '.webm']);
+const VALID_LOCALE_RE = /^[a-z]{2}(?:-[a-z0-9]{2,8})*$/i;
 
 function normalizeScenarioRelPath(rawPath) {
   return rawPath.trim().replace(/^(\.\/|\/)+/, '').replace(/\\/g, '/');
+}
+
+function stripSharedPrefix(rawPath) {
+  const trimmed = rawPath.trim();
+  if (trimmed.startsWith('@shared/')) {
+    return {
+      isShared: true,
+      cleanPath: normalizeScenarioRelPath(trimmed.slice('@shared/'.length)),
+    };
+  }
+  return {
+    isShared: false,
+    cleanPath: normalizeScenarioRelPath(trimmed),
+  };
+}
+
+function normalizeLocaleCode(raw) {
+  return raw.trim().toLowerCase().replace(/_/g, '-');
 }
 
 function isAudioPath(relPath) {
@@ -28,28 +47,28 @@ function isInsideDir(targetPath, rootDir) {
 }
 
 function checkAssetPath({
-  scenarioId,
-  scenarioDir,
+  label,
+  baseDir,
   relPath,
   sourceLabel,
   treatMissingAsWarning,
   errors,
   warnings,
 }) {
-  const normalized = normalizeScenarioRelPath(relPath);
+  const { cleanPath: normalized } = stripSharedPrefix(relPath);
   if (!normalized) {
-    errors.push(`[${scenarioId}] Empty asset path in ${sourceLabel}`);
+    errors.push(`[${label}] Empty asset path in ${sourceLabel}`);
     return;
   }
 
-  const resolved = path.resolve(scenarioDir, normalized);
-  if (!isInsideDir(resolved, scenarioDir)) {
-    errors.push(`[${scenarioId}] Path escapes scenario directory in ${sourceLabel}: "${relPath}"`);
+  const resolved = path.resolve(baseDir, normalized);
+  if (!isInsideDir(resolved, baseDir)) {
+    errors.push(`[${label}] Path escapes scenario directory in ${sourceLabel}: "${relPath}"`);
     return;
   }
 
   if (!fs.existsSync(resolved)) {
-    const msg = `[${scenarioId}] Missing asset "${normalized}" referenced by ${sourceLabel}`;
+    const msg = `[${label}] Missing asset "${normalized}" referenced by ${sourceLabel}`;
     if (treatMissingAsWarning || isAudioPath(normalized)) {
       warnings.push(`${msg} (synthesized fallback audio will be used if audio)`);
     } else {
@@ -261,6 +280,359 @@ function scanInkTags(inkSource) {
   return { contactRefs, inputTargetRefs, inputVars, assets, tagErrors };
 }
 
+function mergeManifestOverlay(base, overlay) {
+  if (!overlay) {
+    return {
+      ...base,
+      theme: base.theme ? { ...base.theme, wallpaperAssetScope: 'root' } : undefined,
+      files: Array.isArray(base.files)
+        ? base.files.map((f) => ({
+            ...f,
+            path: typeof f?.path === 'string' ? normalizeScenarioRelPath(f.path) : f?.path,
+            assetScope: 'root',
+          }))
+        : base.files,
+    };
+  }
+
+  const pickStr = (ov, fb) => (typeof ov === 'string' && ov.trim().length > 0 ? ov : fb);
+
+  const mergedContacts = Array.isArray(base.contacts)
+    ? base.contacts.map((c) => ({ ...c }))
+    : [];
+  if (Array.isArray(overlay.contacts)) {
+    for (const ov of overlay.contacts) {
+      if (!ov || typeof ov.id !== 'string' || !ov.id.trim()) {
+        mergedContacts.push(ov);
+        continue;
+      }
+      const idx = mergedContacts.findIndex((c) => c && c.id === ov.id);
+      if (idx !== -1) {
+        mergedContacts[idx] = { ...mergedContacts[idx], ...ov };
+      } else {
+        mergedContacts.push(ov);
+      }
+    }
+  }
+
+  const mergedFiles = Array.isArray(base.files)
+    ? base.files.map((f) => ({
+        ...f,
+        path: typeof f?.path === 'string' ? normalizeScenarioRelPath(f.path) : f?.path,
+        assetScope: 'root',
+      }))
+    : [];
+  if (Array.isArray(overlay.files)) {
+    for (const ov of overlay.files) {
+      if (!ov || typeof ov.path !== 'string' || !ov.path.trim()) {
+        mergedFiles.push(ov);
+        continue;
+      }
+      const { isShared, cleanPath } = stripSharedPrefix(ov.path);
+      const idx = mergedFiles.findIndex(
+        (f) => typeof f?.path === 'string' && normalizeScenarioRelPath(f.path) === cleanPath
+      );
+      if (idx !== -1) {
+        mergedFiles[idx] = {
+          ...mergedFiles[idx],
+          ...ov,
+          path: cleanPath,
+          assetScope: isShared ? 'root' : ov.localAsset ? 'locale' : 'root',
+        };
+      } else {
+        mergedFiles.push({
+          ...ov,
+          path: cleanPath,
+          assetScope: isShared ? 'root' : 'locale',
+        });
+      }
+    }
+  }
+
+  return {
+    ...base,
+    title: pickStr(overlay.title, base.title),
+    subtitle: pickStr(overlay.subtitle, base.subtitle),
+    description: pickStr(overlay.description, base.description),
+    startTime: pickStr(overlay.startTime, base.startTime),
+    dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
+    storyFile: pickStr(overlay.storyFile, base.storyFile || 'story.ink'),
+    theme:
+      base.theme || overlay.theme
+        ? {
+            ...base.theme,
+            ...overlay.theme,
+            wallpaperAssetScope: overlay.theme?.wallpaperImage ? 'locale' : 'root',
+          }
+        : undefined,
+    playerPrompt:
+      base.playerPrompt || overlay.playerPrompt
+        ? { ...base.playerPrompt, ...overlay.playerPrompt }
+        : undefined,
+    contacts: mergedContacts,
+    files: mergedFiles,
+    initialNotes: overlay.initialNotes ?? base.initialNotes,
+  };
+}
+
+function validateResolvedVariant({
+  label,
+  manifest,
+  scenarioDir,
+  contentDir,
+  errors,
+  warnings,
+}) {
+  if (typeof manifest.title !== 'string' || !manifest.title.trim()) {
+    errors.push(`[${label}] scenario.json is missing required string "title".`);
+  }
+
+  if (typeof manifest.startTime !== 'string' || !/^\d{1,2}:\d{2}$/.test(manifest.startTime)) {
+    errors.push(
+      `[${label}] scenario.json "startTime" must be a 24-hour "HH:MM" string (got ${JSON.stringify(manifest.startTime)}).`
+    );
+  }
+
+  const contactIds = new Set();
+  if (!Array.isArray(manifest.contacts)) {
+    errors.push(`[${label}] scenario.json "contacts" must be an array.`);
+  } else {
+    for (const contact of manifest.contacts) {
+      if (!contact || typeof contact.id !== 'string' || !contact.id.trim()) {
+        errors.push(`[${label}] Contact entry is missing a valid "id".`);
+        continue;
+      }
+      if (typeof contact.name !== 'string' || !contact.name.trim()) {
+        errors.push(`[${label}] Contact "${contact.id}" is missing a "name".`);
+      }
+      contactIds.add(contact.id);
+    }
+  }
+
+  const fileScopeByPath = new Map();
+  const nonAudioFilePaths = new Set();
+  if (!Array.isArray(manifest.files)) {
+    errors.push(`[${label}] scenario.json "files" must be an array.`);
+  } else {
+    for (const fileEntry of manifest.files) {
+      if (!fileEntry || typeof fileEntry.path !== 'string' || !fileEntry.path.trim()) {
+        errors.push(`[${label}] File catalog entry is missing a valid "path".`);
+        continue;
+      }
+      if (typeof fileEntry.name !== 'string' || !fileEntry.name.trim()) {
+        errors.push(`[${label}] File entry "${fileEntry.path}" is missing "name".`);
+      }
+      if (typeof fileEntry.folder !== 'string' || !fileEntry.folder.trim()) {
+        errors.push(`[${label}] File entry "${fileEntry.path}" is missing "folder".`);
+      }
+      if (typeof fileEntry.kind !== 'string' || !fileEntry.kind.trim()) {
+        errors.push(`[${label}] File entry "${fileEntry.path}" is missing "kind".`);
+      }
+
+      const normPath = normalizeScenarioRelPath(fileEntry.path);
+      const scope = fileEntry.assetScope === 'locale' ? 'locale' : 'root';
+      fileScopeByPath.set(normPath, scope);
+      if (fileEntry.kind !== 'audio') {
+        nonAudioFilePaths.add(normPath);
+      }
+
+      checkAssetPath({
+        label,
+        baseDir: scope === 'locale' ? contentDir : scenarioDir,
+        relPath: fileEntry.path,
+        sourceLabel: 'scenario.json files[]',
+        treatMissingAsWarning: fileEntry.kind === 'audio',
+        errors,
+        warnings,
+      });
+    }
+  }
+
+  if (manifest.initialNotes !== undefined) {
+    if (!Array.isArray(manifest.initialNotes)) {
+      errors.push(`[${label}] scenario.json "initialNotes" must be an array when provided.`);
+    } else {
+      const seenNoteIds = new Set();
+      manifest.initialNotes.forEach((noteEntry, idx) => {
+        if (!noteEntry || typeof noteEntry !== 'object' || Array.isArray(noteEntry)) {
+          errors.push(`[${label}] scenario.json initialNotes[${idx}] must be an object.`);
+          return;
+        }
+        if (typeof noteEntry.title !== 'string' || !noteEntry.title.trim()) {
+          errors.push(
+            `[${label}] scenario.json initialNotes[${idx}] is missing a non-empty string "title".`
+          );
+        }
+        if (typeof noteEntry.content !== 'string') {
+          errors.push(
+            `[${label}] scenario.json initialNotes[${idx}] must have a string "content".`
+          );
+        }
+        if (noteEntry.id !== undefined) {
+          if (typeof noteEntry.id !== 'string' || !noteEntry.id.trim()) {
+            errors.push(
+              `[${label}] scenario.json initialNotes[${idx}].id must be a non-empty string when provided.`
+            );
+          } else {
+            const trimmedId = noteEntry.id.trim();
+            if (seenNoteIds.has(trimmedId)) {
+              errors.push(`[${label}] Duplicate initialNotes id "${trimmedId}" in scenario.json.`);
+            }
+            seenNoteIds.add(trimmedId);
+          }
+        }
+        if (
+          noteEntry.updatedAt !== undefined &&
+          (typeof noteEntry.updatedAt !== 'string' || !noteEntry.updatedAt.trim())
+        ) {
+          errors.push(
+            `[${label}] scenario.json initialNotes[${idx}].updatedAt must be a non-empty string when provided.`
+          );
+        }
+      });
+    }
+  }
+
+  if (manifest.theme !== undefined) {
+    if (typeof manifest.theme !== 'object' || manifest.theme === null || Array.isArray(manifest.theme)) {
+      errors.push(`[${label}] scenario.json "theme" must be an object when provided.`);
+    } else if (typeof manifest.theme.wallpaperImage === 'string' && manifest.theme.wallpaperImage.trim()) {
+      const wpScope = manifest.theme.wallpaperAssetScope === 'locale' ? 'locale' : 'root';
+      checkAssetPath({
+        label,
+        baseDir: wpScope === 'locale' ? contentDir : scenarioDir,
+        relPath: manifest.theme.wallpaperImage,
+        sourceLabel: 'scenario.json theme.wallpaperImage',
+        treatMissingAsWarning: false,
+        errors,
+        warnings,
+      });
+    }
+  }
+
+  let promptVarName = null;
+  if (manifest.playerPrompt !== undefined) {
+    const pp = manifest.playerPrompt;
+    if (typeof pp !== 'object' || pp === null || Array.isArray(pp)) {
+      errors.push(`[${label}] scenario.json "playerPrompt" must be an object when provided.`);
+    } else {
+      for (const boolField of ['enabled', 'required']) {
+        if (pp[boolField] !== undefined && typeof pp[boolField] !== 'boolean') {
+          errors.push(`[${label}] scenario.json playerPrompt.${boolField} must be a boolean.`);
+        }
+      }
+      for (const strField of ['variableName', 'label', 'placeholder', 'helperText', 'defaultValue']) {
+        if (pp[strField] !== undefined && typeof pp[strField] !== 'string') {
+          errors.push(`[${label}] scenario.json playerPrompt.${strField} must be a string.`);
+        }
+      }
+      if (typeof pp.variableName === 'string' && pp.variableName.trim()) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(pp.variableName.trim())) {
+          errors.push(
+            `[${label}] scenario.json playerPrompt.variableName "${pp.variableName}" must be a valid identifier (/^[A-Za-z_][A-Za-z0-9_]*$/).`
+          );
+        }
+      }
+      if (pp.enabled !== false) {
+        promptVarName =
+          typeof pp.variableName === 'string' && pp.variableName.trim()
+            ? pp.variableName.trim()
+            : 'player_name';
+      }
+    }
+  }
+
+  const storyFileRef =
+    typeof manifest.storyFile === 'string' && manifest.storyFile.trim()
+      ? manifest.storyFile
+      : 'story.ink';
+  const entryInkPath = storyFileRef.toLowerCase().endsWith('.ink')
+    ? path.resolve(contentDir, storyFileRef)
+    : path.join(contentDir, 'story.ink');
+
+  if (!fs.existsSync(entryInkPath)) {
+    const jsonFallback = path.resolve(contentDir, storyFileRef.replace(/\.ink$/i, '.json'));
+    if (!fs.existsSync(jsonFallback)) {
+      errors.push(`[${label}] No .ink entrypoint or precompiled .json story found.`);
+    }
+  } else {
+    try {
+      const result = compileInkFile(entryInkPath, contentDir);
+      for (const warn of result.warnings) {
+        warnings.push(`[${label}] Ink warning (${path.basename(entryInkPath)}): ${warn}`);
+      }
+    } catch (err) {
+      errors.push(
+        `[${label}] Ink compile error: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
+  const inkFiles = collectInkFiles(contentDir);
+  if (promptVarName && Object.keys(inkFiles).length > 0) {
+    const varDeclRe = new RegExp(`^\\s*VAR\\s+${promptVarName}\\b`, 'm');
+    const hasVarDecl = Object.values(inkFiles).some((src) => varDeclRe.test(src));
+    if (!hasVarDecl) {
+      warnings.push(
+        `[${label}] playerPrompt is enabled for "${promptVarName}", but no \`VAR ${promptVarName} = "..."\` declaration was found in .ink files (it will still work in Markdown {{${promptVarName}}} templates).`
+      );
+    }
+  }
+
+  for (const [relInkPath, inkSource] of Object.entries(inkFiles)) {
+    const { contactRefs, inputTargetRefs, inputVars, assets, tagErrors } =
+      scanInkTags(inkSource);
+    for (const err of tagErrors) {
+      errors.push(`[${label}] ${relInkPath}:${err.lineNum} ${err.message}`);
+    }
+    for (const ref of contactRefs) {
+      if (!contactIds.has(ref.id)) {
+        warnings.push(
+          `[${label}] ${relInkPath}:${ref.lineNum} references # ${ref.tag}: "${ref.id}" which is not in scenario.json contacts[].`
+        );
+      }
+    }
+    for (const ref of inputTargetRefs) {
+      if (!contactIds.has(ref.id)) {
+        errors.push(
+          `[${label}] ${relInkPath}:${ref.lineNum} # INPUT target "${ref.id}" is not in scenario.json contacts[].`
+        );
+      }
+    }
+    for (const iv of inputVars) {
+      const varDeclRe = new RegExp(`^\\s*VAR\\s+${iv.variableName}\\b`, 'm');
+      const hasVarDecl = Object.values(inkFiles).some((src) => varDeclRe.test(src));
+      if (!hasVarDecl) {
+        warnings.push(
+          `[${label}] ${relInkPath}:${iv.lineNum} # INPUT uses "${iv.variableName}", but no \`VAR ${iv.variableName} = ""\` declaration was found in .ink files.`
+        );
+      }
+    }
+    for (const asset of assets) {
+      const { isShared, cleanPath } = stripSharedPrefix(asset.path);
+      const mappedScope = fileScopeByPath.get(cleanPath);
+      const assetBaseDir =
+        isShared || mappedScope === 'root' ? scenarioDir : contentDir;
+
+      checkAssetPath({
+        label,
+        baseDir: assetBaseDir,
+        relPath: asset.path,
+        sourceLabel: `${relInkPath}:${asset.lineNum} (# ${asset.kind})`,
+        treatMissingAsWarning: Boolean(asset.isAudio),
+        errors,
+        warnings,
+      });
+    }
+  }
+
+  return {
+    contactIds,
+    nonAudioFilePaths,
+    promptVarName,
+  };
+}
+
 export function validateScenarios(scenariosDir = resolveScenariosDir()) {
   const resolvedDir = path.resolve(scenariosDir);
   const errors = [];
@@ -356,229 +728,144 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
       );
     }
 
-    if (typeof manifest.title !== 'string' || !manifest.title.trim()) {
-      errors.push(`[${scenarioId}] scenario.json is missing required string "title".`);
-    }
-
-    if (
-      manifest.locale !== undefined &&
-      manifest.locale !== 'en' &&
-      manifest.locale !== 'nl'
-    ) {
-      errors.push(
-        `[${scenarioId}] scenario.json "locale" must be "en" or "nl" when provided (got ${JSON.stringify(manifest.locale)}).`
-      );
-    }
-
-    if (typeof manifest.startTime !== 'string' || !/^\d{1,2}:\d{2}$/.test(manifest.startTime)) {
-      errors.push(
-        `[${scenarioId}] scenario.json "startTime" must be a 24-hour "HH:MM" string (got ${JSON.stringify(manifest.startTime)}).`
-      );
-    }
-
-    const contactIds = new Set();
-    if (!Array.isArray(manifest.contacts)) {
-      errors.push(`[${scenarioId}] scenario.json "contacts" must be an array.`);
-    } else {
-      for (const contact of manifest.contacts) {
-        if (!contact || typeof contact.id !== 'string' || !contact.id.trim()) {
-          errors.push(`[${scenarioId}] Contact entry is missing a valid "id".`);
-          continue;
-        }
-        if (typeof contact.name !== 'string' || !contact.name.trim()) {
-          errors.push(`[${scenarioId}] Contact "${contact.id}" is missing a "name".`);
-        }
-        contactIds.add(contact.id);
-      }
-    }
-
-    if (!Array.isArray(manifest.files)) {
-      errors.push(`[${scenarioId}] scenario.json "files" must be an array.`);
-    } else {
-      for (const fileEntry of manifest.files) {
-        if (!fileEntry || typeof fileEntry.path !== 'string' || !fileEntry.path.trim()) {
-          errors.push(`[${scenarioId}] File catalog entry is missing a valid "path".`);
-          continue;
-        }
-        if (typeof fileEntry.name !== 'string' || !fileEntry.name.trim()) {
-          errors.push(`[${scenarioId}] File entry "${fileEntry.path}" is missing "name".`);
-        }
-        if (typeof fileEntry.folder !== 'string' || !fileEntry.folder.trim()) {
-          errors.push(`[${scenarioId}] File entry "${fileEntry.path}" is missing "folder".`);
-        }
-        if (typeof fileEntry.kind !== 'string' || !fileEntry.kind.trim()) {
-          errors.push(`[${scenarioId}] File entry "${fileEntry.path}" is missing "kind".`);
-        }
-
-        checkAssetPath({
-          scenarioId,
-          scenarioDir,
-          relPath: fileEntry.path,
-          sourceLabel: 'scenario.json files[]',
-          treatMissingAsWarning: fileEntry.kind === 'audio',
-          errors,
-          warnings,
-        });
-      }
-    }
-
-    if (manifest.initialNotes !== undefined) {
-      if (!Array.isArray(manifest.initialNotes)) {
-        errors.push(`[${scenarioId}] scenario.json "initialNotes" must be an array when provided.`);
-      } else {
-        const seenNoteIds = new Set();
-        manifest.initialNotes.forEach((noteEntry, idx) => {
-          if (!noteEntry || typeof noteEntry !== 'object' || Array.isArray(noteEntry)) {
-            errors.push(`[${scenarioId}] scenario.json initialNotes[${idx}] must be an object.`);
-            return;
-          }
-          if (typeof noteEntry.title !== 'string' || !noteEntry.title.trim()) {
-            errors.push(`[${scenarioId}] scenario.json initialNotes[${idx}] is missing a non-empty string "title".`);
-          }
-          if (typeof noteEntry.content !== 'string') {
-            errors.push(`[${scenarioId}] scenario.json initialNotes[${idx}] must have a string "content".`);
-          }
-          if (noteEntry.id !== undefined) {
-            if (typeof noteEntry.id !== 'string' || !noteEntry.id.trim()) {
-              errors.push(`[${scenarioId}] scenario.json initialNotes[${idx}].id must be a non-empty string when provided.`);
-            } else {
-              const trimmedId = noteEntry.id.trim();
-              if (seenNoteIds.has(trimmedId)) {
-                errors.push(`[${scenarioId}] Duplicate initialNotes id "${trimmedId}" in scenario.json.`);
-              }
-              seenNoteIds.add(trimmedId);
-            }
-          }
-          if (
-            noteEntry.updatedAt !== undefined &&
-            (typeof noteEntry.updatedAt !== 'string' || !noteEntry.updatedAt.trim())
-          ) {
-            errors.push(`[${scenarioId}] scenario.json initialNotes[${idx}].updatedAt must be a non-empty string when provided.`);
-          }
-        });
-      }
-    }
-
-    if (manifest.theme !== undefined) {
-      if (typeof manifest.theme !== 'object' || manifest.theme === null || Array.isArray(manifest.theme)) {
-        errors.push(`[${scenarioId}] scenario.json "theme" must be an object when provided.`);
-      } else if (typeof manifest.theme.wallpaperImage === 'string' && manifest.theme.wallpaperImage.trim()) {
-        checkAssetPath({
-          scenarioId,
-          scenarioDir,
-          relPath: manifest.theme.wallpaperImage,
-          sourceLabel: 'scenario.json theme.wallpaperImage',
-          treatMissingAsWarning: false,
-          errors,
-          warnings,
-        });
-      }
-    }
-
-    let promptVarName = null;
-    if (manifest.playerPrompt !== undefined) {
-      const pp = manifest.playerPrompt;
-      if (typeof pp !== 'object' || pp === null || Array.isArray(pp)) {
-        errors.push(`[${scenarioId}] scenario.json "playerPrompt" must be an object when provided.`);
-      } else {
-        for (const boolField of ['enabled', 'required']) {
-          if (pp[boolField] !== undefined && typeof pp[boolField] !== 'boolean') {
-            errors.push(`[${scenarioId}] scenario.json playerPrompt.${boolField} must be a boolean.`);
-          }
-        }
-        for (const strField of ['variableName', 'label', 'placeholder', 'helperText', 'defaultValue']) {
-          if (pp[strField] !== undefined && typeof pp[strField] !== 'string') {
-            errors.push(`[${scenarioId}] scenario.json playerPrompt.${strField} must be a string.`);
-          }
-        }
-        if (typeof pp.variableName === 'string' && pp.variableName.trim()) {
-          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(pp.variableName.trim())) {
-            errors.push(
-              `[${scenarioId}] scenario.json playerPrompt.variableName "${pp.variableName}" must be a valid identifier (/^[A-Za-z_][A-Za-z0-9_]*$/).`
-            );
-          }
-        }
-        if (pp.enabled !== false) {
-          promptVarName =
-            typeof pp.variableName === 'string' && pp.variableName.trim()
-              ? pp.variableName.trim()
-              : 'player_name';
-        }
-      }
-    }
-
-    const entrypoints = resolveScenarioEntrypoints(scenarioDir);
-    const storyFileRef = typeof manifest.storyFile === 'string' ? manifest.storyFile : 'story.ink';
-    if (entrypoints.length === 0) {
-      const jsonFallback = path.resolve(scenarioDir, storyFileRef.replace(/\.ink$/i, '.json'));
-      if (!fs.existsSync(jsonFallback)) {
-        errors.push(`[${scenarioId}] No .ink entrypoint or precompiled .json story found.`);
-      }
-    } else {
-      for (const inkPath of entrypoints) {
-        try {
-          const result = compileInkFile(inkPath, scenarioDir);
-          for (const warn of result.warnings) {
-            warnings.push(`[${scenarioId}] Ink warning (${path.basename(inkPath)}): ${warn}`);
-          }
-        } catch (err) {
-          errors.push(
-            `[${scenarioId}] Ink compile error: ${err instanceof Error ? err.message : String(err)}`
-          );
-        }
-      }
-    }
-
-    const inkFiles = collectInkFiles(scenarioDir);
-    if (promptVarName && Object.keys(inkFiles).length > 0) {
-      const varDeclRe = new RegExp(`^\\s*VAR\\s+${promptVarName}\\b`, 'm');
-      const hasVarDecl = Object.values(inkFiles).some((src) => varDeclRe.test(src));
-      if (!hasVarDecl) {
-        warnings.push(
-          `[${scenarioId}] playerPrompt is enabled for "${promptVarName}", but no \`VAR ${promptVarName} = "..."\` declaration was found in .ink files (it will still work in Markdown {{${promptVarName}}} templates).`
+    if (manifest.locale !== undefined) {
+      if (typeof manifest.locale !== 'string' || !VALID_LOCALE_RE.test(manifest.locale.trim())) {
+        errors.push(
+          `[${scenarioId}] scenario.json "locale" must be a valid BCP-47 language tag (got ${JSON.stringify(manifest.locale)}).`
         );
       }
     }
-    for (const [relInkPath, inkSource] of Object.entries(inkFiles)) {
-      const { contactRefs, inputTargetRefs, inputVars, assets, tagErrors } =
-        scanInkTags(inkSource);
-      for (const err of tagErrors) {
-        errors.push(`[${scenarioId}] ${relInkPath}:${err.lineNum} ${err.message}`);
+
+    const isMultilingual = manifest.locales !== undefined;
+    if (isMultilingual) {
+      if (!Array.isArray(manifest.locales) || manifest.locales.length === 0) {
+        errors.push(`[${scenarioId}] scenario.json "locales" must be a non-empty array when provided.`);
+        continue;
       }
-      for (const ref of contactRefs) {
-        if (!contactIds.has(ref.id)) {
-          warnings.push(
-            `[${scenarioId}] ${relInkPath}:${ref.lineNum} references # ${ref.tag}: "${ref.id}" which is not in scenario.json contacts[].`
-          );
-        }
-      }
-      for (const ref of inputTargetRefs) {
-        if (!contactIds.has(ref.id)) {
+
+      const normalizedLocales = [];
+      const seenLocales = new Set();
+      for (const rawLoc of manifest.locales) {
+        if (typeof rawLoc !== 'string' || !VALID_LOCALE_RE.test(rawLoc.trim())) {
           errors.push(
-            `[${scenarioId}] ${relInkPath}:${ref.lineNum} # INPUT target "${ref.id}" is not in scenario.json contacts[].`
+            `[${scenarioId}] Invalid locale entry in "locales": ${JSON.stringify(rawLoc)}`
           );
+          continue;
+        }
+        const norm = normalizeLocaleCode(rawLoc);
+        if (seenLocales.has(norm)) {
+          errors.push(`[${scenarioId}] Duplicate locale "${norm}" in scenario.json "locales".`);
+          continue;
+        }
+        seenLocales.add(norm);
+        normalizedLocales.push(norm);
+      }
+
+      let defaultLocale = normalizedLocales[0];
+      if (manifest.defaultLocale !== undefined) {
+        if (
+          typeof manifest.defaultLocale !== 'string' ||
+          !VALID_LOCALE_RE.test(manifest.defaultLocale.trim())
+        ) {
+          errors.push(
+            `[${scenarioId}] scenario.json "defaultLocale" must be a valid language tag (got ${JSON.stringify(manifest.defaultLocale)}).`
+          );
+        } else {
+          const normDefault = normalizeLocaleCode(manifest.defaultLocale);
+          if (!seenLocales.has(normDefault)) {
+            errors.push(
+              `[${scenarioId}] scenario.json "defaultLocale" ("${normDefault}") must be listed in "locales".`
+            );
+          } else {
+            defaultLocale = normDefault;
+          }
         }
       }
-      for (const iv of inputVars) {
-        const varDeclRe = new RegExp(`^\\s*VAR\\s+${iv.variableName}\\b`, 'm');
-        const hasVarDecl = Object.values(inkFiles).some((src) => varDeclRe.test(src));
-        if (!hasVarDecl) {
-          warnings.push(
-            `[${scenarioId}] ${relInkPath}:${iv.lineNum} # INPUT uses "${iv.variableName}", but no \`VAR ${iv.variableName} = ""\` declaration was found in .ink files.`
-          );
+
+      const variantStats = new Map();
+      for (const loc of normalizedLocales) {
+        const localeDir = path.join(scenarioDir, 'locales', loc);
+        if (!isInsideDir(localeDir, scenarioDir) || !fs.existsSync(localeDir)) {
+          errors.push(`[${scenarioId}:${loc}] Missing locale directory: ${localeDir}`);
+          continue;
         }
-      }
-      for (const asset of assets) {
-        checkAssetPath({
-          scenarioId,
+        const overlayPath = path.join(localeDir, 'scenario.json');
+        if (!fs.existsSync(overlayPath)) {
+          errors.push(`[${scenarioId}:${loc}] Missing locale manifest: ${overlayPath}`);
+          continue;
+        }
+
+        let overlay;
+        try {
+          overlay = JSON.parse(fs.readFileSync(overlayPath, 'utf8'));
+        } catch (err) {
+          errors.push(
+            `[${scenarioId}:${loc}] Invalid JSON in locales/${loc}/scenario.json: ${err instanceof Error ? err.message : String(err)}`
+          );
+          continue;
+        }
+
+        if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) {
+          errors.push(`[${scenarioId}:${loc}] locales/${loc}/scenario.json must be a JSON object.`);
+          continue;
+        }
+
+        const merged = mergeManifestOverlay(manifest, overlay);
+        const stats = validateResolvedVariant({
+          label: `${scenarioId}:${loc}`,
+          manifest: merged,
           scenarioDir,
-          relPath: asset.path,
-          sourceLabel: `${relInkPath}:${asset.lineNum} (# ${asset.kind})`,
-          treatMissingAsWarning: Boolean(asset.isAudio),
+          contentDir: localeDir,
           errors,
           warnings,
         });
+        variantStats.set(loc, stats);
       }
+
+      // Cross-locale parity warnings against defaultLocale
+      const baseStats = defaultLocale ? variantStats.get(defaultLocale) : null;
+      if (baseStats) {
+        for (const [loc, stats] of variantStats.entries()) {
+          if (loc === defaultLocale) continue;
+          for (const cid of baseStats.contactIds) {
+            if (!stats.contactIds.has(cid)) {
+              warnings.push(
+                `[${scenarioId}:${loc}] Missing contact "${cid}" present in defaultLocale "${defaultLocale}".`
+              );
+            }
+          }
+          for (const fpath of baseStats.nonAudioFilePaths) {
+            if (!stats.nonAudioFilePaths.has(fpath)) {
+              warnings.push(
+                `[${scenarioId}:${loc}] Missing non-audio file "${fpath}" present in defaultLocale "${defaultLocale}".`
+              );
+            }
+          }
+          if (baseStats.promptVarName !== stats.promptVarName) {
+            warnings.push(
+              `[${scenarioId}:${loc}] playerPrompt variableName (${stats.promptVarName ?? 'none'}) differs from defaultLocale "${defaultLocale}" (${baseStats.promptVarName ?? 'none'}).`
+            );
+          }
+        }
+      }
+      continue;
+    }
+
+    // Legacy single-language scenario validation
+    const normalizedSingle = mergeManifestOverlay(manifest, null);
+    validateResolvedVariant({
+      label: scenarioId,
+      manifest: normalizedSingle,
+      scenarioDir,
+      contentDir: scenarioDir,
+      errors,
+      warnings,
+    });
+
+    // Also run resolveScenarioEntrypoints consistency check if multiple .ink files exist
+    const entrypoints = resolveScenarioEntrypoints(scenarioDir);
+    if (entrypoints.length === 0 && !fs.existsSync(path.join(scenarioDir, 'story.json'))) {
+      // Already handled inside validateResolvedVariant, keep clean
     }
   }
 

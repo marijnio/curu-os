@@ -121,7 +121,14 @@ export function Desktop() {
     wallpaperStyle.backgroundColor = manifest.theme.wallpaperColor;
   }
   if (manifest?.theme?.wallpaperImage && scenarioId) {
-    wallpaperStyle.backgroundImage = `url("${resolveScenarioAssetUrl(scenarioId, manifest.theme.wallpaperImage)}")`;
+    wallpaperStyle.backgroundImage = `url("${resolveScenarioAssetUrl(
+      scenarioId,
+      manifest.theme.wallpaperImage,
+      {
+        locale: manifest.resolvedLocale ?? manifest.locale,
+        assetScope: manifest.theme.wallpaperAssetScope ?? 'root',
+      }
+    )}")`;
     wallpaperStyle.backgroundSize = 'cover';
     wallpaperStyle.backgroundPosition = 'center';
   }

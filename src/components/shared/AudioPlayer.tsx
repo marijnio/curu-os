@@ -5,7 +5,7 @@ import {
   parseDurationToSeconds,
   SimulatedVoicePlayback,
 } from '../../engine/audioFallback';
-import { resolveScenarioAssetUrl } from '../../engine/scenarioLoader';
+import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { selectTranslations } from '../../engine/i18n';
 import { interpolateTemplate } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
@@ -42,13 +42,14 @@ export function AudioPlayer({
   onOpenInExplorer,
 }: AudioPlayerProps) {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const manifest = useOsStore((s) => s.manifest);
   const muted = useOsStore((s) => s.muted);
   const templateVars = useOsStore((s) => s.templateVars);
   const t = useOsStore(selectTranslations);
 
   const audioUrl = useMemo(
-    () => resolveScenarioAssetUrl(scenarioId, path),
-    [scenarioId, path]
+    () => resolveManifestAssetUrl(scenarioId, path, manifest),
+    [scenarioId, path, manifest]
   );
   const barCount = variant === 'full' ? 42 : 26;
   const bars = useMemo(() => buildWaveformBars(path, barCount), [path, barCount]);

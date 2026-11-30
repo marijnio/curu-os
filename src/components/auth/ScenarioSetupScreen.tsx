@@ -7,64 +7,81 @@ import {
   Play,
   User,
 } from 'lucide-react';
-import { getTranslations, resolveLocale } from '../../engine/i18n';
-import { resolveScenarioAssetUrl } from '../../engine/scenarioLoader';
+import { selectAppLocale, selectTranslations } from '../../engine/i18n';
+import {
+  resolveScenarioAssetUrl,
+  resolveScenarioVariant,
+} from '../../engine/scenarioLoader';
 import { normalizePlayerPrompt, sanitizePlayerInput } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
 
 export function ScenarioSetupScreen() {
   const availableScenarios = useOsStore((s) => s.availableScenarios);
   const pendingScenarioId = useOsStore((s) => s.pendingScenarioId);
-  const manifest = useOsStore((s) => s.manifest);
+  const pendingScenarioLocale = useOsStore((s) => s.pendingScenarioLocale);
   const isLoading = useOsStore((s) => s.isLoading);
   const loadError = useOsStore((s) => s.loadError);
+  const appLocale = useOsStore(selectAppLocale);
+  const t = useOsStore(selectTranslations);
 
   const loadScenario = useOsStore((s) => s.loadScenario);
   const openScenarioSelector = useOsStore((s) => s.openScenarioSelector);
 
   const scenario =
     availableScenarios.find((sc) => sc.id === pendingScenarioId) ?? null;
-  const activeLocale = resolveLocale(scenario?.locale ?? manifest?.locale);
-  const t = getTranslations(activeLocale);
-  const activePrompt = normalizePlayerPrompt(
-    scenario?.playerPrompt,
-    activeLocale
-  );
+  const variant = scenario
+    ? resolveScenarioVariant(scenario, pendingScenarioLocale ?? appLocale)
+    : null;
+  const activePrompt = normalizePlayerPrompt(variant?.playerPrompt, appLocale);
 
   const [nameValue, setNameValue] = useState(activePrompt?.defaultValue || '');
 
   useEffect(() => {
     setNameValue(activePrompt?.defaultValue || '');
-    // Reset input only when switching the target scenario
+    // Reset input only when switching the target scenario or scenario language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenario?.id]);
+  }, [scenario?.id, variant?.locale]);
 
   useEffect(() => {
-    if (!scenario || !activePrompt) {
-      openScenarioSelector(pendingScenarioId ?? undefined);
+    if (!scenario || !variant || !activePrompt) {
+      openScenarioSelector(
+        pendingScenarioId ?? undefined,
+        pendingScenarioLocale ?? undefined
+      );
     }
-  }, [scenario, activePrompt, pendingScenarioId, openScenarioSelector]);
+  }, [
+    scenario,
+    variant,
+    activePrompt,
+    pendingScenarioId,
+    pendingScenarioLocale,
+    openScenarioSelector,
+  ]);
 
   useEffect(() => {
-    if (!scenario) return;
-    const osName = scenario.theme?.osName || 'Curu-OS';
+    if (!variant) return;
+    const osName = variant.theme?.osName || 'Curu-OS';
     document.title =
-      scenario.theme?.windowTitle ||
-      (scenario.title ? `${scenario.title} — ${osName}` : osName);
-  }, [scenario]);
+      variant.theme?.windowTitle ||
+      (variant.title ? `${variant.title} — ${osName}` : osName);
+  }, [variant]);
 
-  if (!scenario || !activePrompt) {
+  if (!scenario || !variant || !activePrompt) {
     return null;
   }
 
   const wallpaperStyle: CSSProperties = {};
-  if (scenario.theme?.wallpaperColor) {
-    wallpaperStyle.backgroundColor = scenario.theme.wallpaperColor;
+  if (variant.theme?.wallpaperColor) {
+    wallpaperStyle.backgroundColor = variant.theme.wallpaperColor;
   }
-  if (scenario.theme?.wallpaperImage) {
+  if (variant.theme?.wallpaperImage) {
     wallpaperStyle.backgroundImage = `url("${resolveScenarioAssetUrl(
       scenario.id,
-      scenario.theme.wallpaperImage
+      variant.theme.wallpaperImage,
+      {
+        locale: variant.locale,
+        assetScope: variant.theme.wallpaperAssetScope ?? 'root',
+      }
     )}")`;
     wallpaperStyle.backgroundSize = 'cover';
     wallpaperStyle.backgroundPosition = 'center';
@@ -85,6 +102,7 @@ export function ScenarioSetupScreen() {
       : undefined;
 
     void loadScenario(scenario.id, {
+      locale: variant.locale,
       forceReset: true,
       playerVariables: vars,
     });
@@ -104,7 +122,7 @@ export function ScenarioSetupScreen() {
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold text-slate-900">
-                {scenario.theme?.osName || 'Curu-OS'}
+                {variant.theme?.osName || 'Curu-OS'}
               </h1>
               <p className="truncate text-[11px] text-slate-500">
                 {t.scenarioSetup.promptSubtitle}
@@ -126,11 +144,11 @@ export function ScenarioSetupScreen() {
         <form onSubmit={handleSubmit} className="p-5 space-y-4 bg-white">
           <div>
             <div className="text-sm font-semibold leading-snug text-slate-900">
-              {scenario.title}
+              {variant.title}
             </div>
-            {scenario.subtitle && (
+            {variant.subtitle && (
               <div className="mt-0.5 text-xs font-medium text-[#0067c0]">
-                {scenario.subtitle}
+                {variant.subtitle}
               </div>
             )}
           </div>
@@ -172,7 +190,7 @@ export function ScenarioSetupScreen() {
             <button
               type="button"
               disabled={isLoading}
-              onClick={() => openScenarioSelector(scenario.id)}
+              onClick={() => openScenarioSelector(scenario.id, variant.locale)}
               className="inline-flex items-center justify-center gap-1.5 rounded-[3px] border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />

@@ -2,6 +2,7 @@ import {
   Bug,
   ChevronRight,
   Folder,
+  Globe,
   Home,
   Layers,
   LogOut,
@@ -13,10 +14,12 @@ import {
 import { selectTranslations } from '../../engine/i18n';
 import { normalizePlayerPrompt } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
+import { LanguageSwitcher } from '../shared/LanguageSwitcher';
 
 export function StartMenu() {
   const startMenuOpen = useOsStore((s) => s.startMenuOpen);
   const authEnabled = useOsStore((s) => s.authEnabled);
+  const scenarioLocale = useOsStore((s) => s.scenarioLocale);
   const manifest = useOsStore((s) => s.manifest);
   const playerVariables = useOsStore((s) => s.playerVariables);
   const windows = useOsStore((s) => s.windows);
@@ -109,8 +112,16 @@ export function StartMenu() {
           {t.startMenu.scenario}
         </div>
         {manifest?.title && (
-          <div className="truncate px-3.5 py-1 text-[11px] font-medium text-slate-300">
-            {manifest.title}
+          <div className="flex items-center justify-between gap-2 px-3.5 py-1">
+            <span className="truncate text-[11px] font-medium text-slate-300">
+              {manifest.title}
+            </span>
+            {(manifest.isMultilingualOverlay ||
+              (manifest.locales && manifest.locales.length > 1)) && (
+              <span className="shrink-0 rounded bg-[#262b35] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#7cc4f5]">
+                {scenarioLocale}
+              </span>
+            )}
           </div>
         )}
         <button
@@ -161,6 +172,14 @@ export function StartMenu() {
             {directorOpen ? t.startMenu.on : t.startMenu.off}
           </span>
         </button>
+
+        <div className="flex items-center justify-between px-3.5 py-2 text-xs text-slate-200">
+          <span className="flex items-center gap-2.5">
+            <Globe className="h-4 w-4 text-slate-400" />
+            {t.startMenu.language}
+          </span>
+          <LanguageSwitcher variant="dark" />
+        </div>
 
         {authEnabled && (
           <button

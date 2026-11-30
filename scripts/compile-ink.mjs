@@ -37,29 +37,94 @@ export function collectInkFiles(dir, baseDir = dir, acc = {}) {
 
 export function resolveScenarioEntrypoints(scenarioDir) {
   const manifestPath = path.join(scenarioDir, 'scenario.json');
+  let manifest = null;
   if (fs.existsSync(manifestPath)) {
     try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      if (typeof manifest?.storyFile === 'string' && manifest.storyFile.toLowerCase().endsWith('.ink')) {
-        const target = path.resolve(scenarioDir, manifest.storyFile);
-        if (fs.existsSync(target)) {
-          return [target];
-        }
-      }
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     } catch {
       // Fall through to default discovery; validate-scenarios will report invalid JSON
     }
   }
 
+  if (Array.isArray(manifest?.locales) && manifest.locales.length > 0) {
+    const entrypoints = [];
+    const seen = new Set();
+    for (const rawLocale of manifest.locales) {
+      if (typeof rawLocale !== 'string' || !rawLocale.trim()) continue;
+      const locale = rawLocale.trim().toLowerCase().replace(/_/g, '-');
+      if (seen.has(locale)) continue;
+      seen.add(locale);
+
+      const localeDir = path.join(scenarioDir, 'locales', locale);
+      if (!fs.existsSync(localeDir)) continue;
+
+      let storyFile =
+        typeof manifest.storyFile === 'string' && manifest.storyFile.trim()
+          ? manifest.storyFile
+          : 'story.ink';
+      const localeManifestPath = path.join(localeDir, 'scenario.json');
+      if (fs.existsSync(localeManifestPath)) {
+        try {
+          const overlay = JSON.parse(fs.readFileSync(localeManifestPath, 'utf8'));
+          if (typeof overlay?.storyFile === 'string' && overlay.storyFile.trim()) {
+            storyFile = overlay.storyFile;
+          }
+        } catch {
+          // validate-scenarios will report invalid JSON
+        }
+      }
+
+      if (storyFile.toLowerCase().endsWith('.ink')) {
+        const target = path.resolve(localeDir, storyFile);
+        if (fs.existsSync(target)) {
+          entrypoints.push({ inkPath: target, baseDir: localeDir, locale });
+          continue;
+        }
+      }
+
+      const defaultLocaleStory = path.join(localeDir, 'story.ink');
+      if (fs.existsSync(defaultLocaleStory)) {
+        entrypoints.push({ inkPath: defaultLocaleStory, baseDir: localeDir, locale });
+      }
+    }
+    return entrypoints;
+  }
+
+  if (
+    typeof manifest?.storyFile === 'string' &&
+    manifest.storyFile.toLowerCase().endsWith('.ink')
+  ) {
+    const target = path.resolve(scenarioDir, manifest.storyFile);
+    if (fs.existsSync(target)) {
+      return [
+        {
+          inkPath: target,
+          baseDir: scenarioDir,
+          locale: typeof manifest.locale === 'string' ? manifest.locale : null,
+        },
+      ];
+    }
+  }
+
   const defaultStory = path.join(scenarioDir, 'story.ink');
   if (fs.existsSync(defaultStory)) {
-    return [defaultStory];
+    return [
+      {
+        inkPath: defaultStory,
+        baseDir: scenarioDir,
+        locale: typeof manifest?.locale === 'string' ? manifest.locale : null,
+      },
+    ];
   }
 
   return fs
     .readdirSync(scenarioDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.ink'))
-    .map((entry) => path.join(scenarioDir, entry.name));
+    .map((entry) => ({
+      inkPath: path.join(scenarioDir, entry.name),
+      baseDir: scenarioDir,
+      locale: typeof manifest?.locale === 'string' ? manifest.locale : null,
+    }));
 }
 
 export function compileInkFile(inkPath, scenarioDir = path.dirname(inkPath)) {
@@ -132,8 +197,8 @@ export function compileAllScenarios(scenariosDir = resolveScenariosDir()) {
     const scenarioDir = path.join(resolvedDir, entry.name);
     const entrypoints = resolveScenarioEntrypoints(scenarioDir);
 
-    for (const inkPath of entrypoints) {
-      const result = compileInkFile(inkPath, scenarioDir);
+    for (const ep of entrypoints) {
+      const result = compileInkFile(ep.inkPath, ep.baseDir);
       results.push(result);
     }
   }

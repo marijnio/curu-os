@@ -1,4 +1,5 @@
 import type { PlayerPromptConfig, ScenarioLocale } from '../types/scenario';
+import { resolveAppLocale, type AppLocale } from './locales';
 
 export interface ResolvedPlayerPrompt {
   variableName: string;
@@ -14,17 +15,18 @@ const TEMPLATE_TOKEN_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 
 export function normalizePlayerPrompt(
   raw?: PlayerPromptConfig | null,
-  locale?: ScenarioLocale
+  locale?: AppLocale | ScenarioLocale
 ): ResolvedPlayerPrompt | null {
   if (!raw || raw.enabled === false) {
     return null;
   }
 
+  const resolvedLocale = resolveAppLocale(locale);
   const trimmedVar = typeof raw.variableName === 'string' ? raw.variableName.trim() : '';
   const variableName = VALID_IDENTIFIER_RE.test(trimmedVar) ? trimmedVar : 'player_name';
-  const defaultLabel = locale === 'nl' ? 'Jouw naam' : 'Your Name';
+  const defaultLabel = resolvedLocale === 'nl' ? 'Jouw naam' : 'Your Name';
   const defaultPlaceholder =
-    locale === 'nl' ? 'Vul je naam in...' : 'Enter your name...';
+    resolvedLocale === 'nl' ? 'Vul je naam in...' : 'Enter your name...';
 
   return {
     variableName,

@@ -60,6 +60,7 @@ function formatRealClock(iso?: string | null): string {
 
 export function DirectorInspector() {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const scenarioLocale = useOsStore((s) => s.scenarioLocale);
   const manifest = useOsStore((s) => s.manifest);
   const playerVariables = useOsStore((s) => s.playerVariables);
   const sessionStartedAt = useOsStore((s) => s.sessionStartedAt);
@@ -123,7 +124,7 @@ export function DirectorInspector() {
     downloadFile(
       json,
       'application/json',
-      `${scenarioId || 'curu-os'}-snapshot-${formatClock24(clockMinutes).replace(':', '')}.json`
+      `${scenarioId || 'curu-os'}-${scenarioLocale}-snapshot-${formatClock24(clockMinutes).replace(':', '')}.json`
     );
   };
 
@@ -134,11 +135,12 @@ export function DirectorInspector() {
     playerVariables.player_name ||
     Object.values(playerVariables)[0] ||
     'participant';
-  const logFilenameBase = `${sanitizeFilenamePart(scenarioId || 'curu-os', 'scenario')}_${sanitizeFilenamePart(rawPlayerName, 'participant')}_log`;
+  const logFilenameBase = `${sanitizeFilenamePart(scenarioId || 'curu-os', 'scenario')}_${sanitizeFilenamePart(scenarioLocale, 'en')}_${sanitizeFilenamePart(rawPlayerName, 'participant')}_log`;
 
   const handleExportLogJson = () => {
     const payload = {
       scenarioId,
+      scenarioLocale,
       playerVariables,
       sessionStartedAt,
       exportedAt: new Date().toISOString(),
@@ -273,8 +275,11 @@ export function DirectorInspector() {
               <div className="text-[10px] uppercase tracking-wider text-slate-400">
                 Scenario
               </div>
-              <div className="mt-0.5 truncate font-mono text-xs text-white">
-                {scenarioId}
+              <div className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-xs text-white">
+                <span className="truncate">{scenarioId}</span>
+                <span className="shrink-0 rounded bg-[#343842] px-1.5 py-0.5 text-[10px] uppercase text-[#6cc0f5]">
+                  {scenarioLocale}
+                </span>
               </div>
             </div>
             <div className="rounded-[2px] border border-[#33363d] bg-[#25262b] p-2.5">

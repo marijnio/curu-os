@@ -384,6 +384,7 @@ dist/
 .DS_Store
 *.log
 scenarios/*/story.json
+scenarios/*/locales/*/story.json
 `,
     created,
     skipped

@@ -1,11 +1,16 @@
 import { Compiler, CompilerOptions, JsonFileHandler, Story } from 'inkjs/full';
 import type {
+  AssetScope,
+  Contact,
+  FileCatalogEntry,
   PlayerPromptConfig,
   ScenarioIndexEntry,
   ScenarioLocale,
+  ScenarioLocaleOverlay,
   ScenarioManifest,
   ScenarioTheme,
 } from '../types/scenario';
+import { normalizeScenarioLocale } from './locales';
 import { normalizeScenarioPath } from './tagParser';
 
 export class AuthRequiredError extends Error {
@@ -15,14 +20,21 @@ export class AuthRequiredError extends Error {
   }
 }
 
-export interface ScenarioSummary {
-  id: string;
+export interface ScenarioVariantSummary {
+  locale: ScenarioLocale;
   title: string;
   subtitle: string;
   description: string;
-  locale?: ScenarioLocale;
   playerPrompt?: PlayerPromptConfig;
   theme?: ScenarioTheme;
+  isMultilingualOverlay: boolean;
+}
+
+export interface ScenarioSummary {
+  id: string;
+  defaultLocale: ScenarioLocale;
+  availableLocales: ScenarioLocale[];
+  variants: Record<ScenarioLocale, ScenarioVariantSummary>;
 }
 
 export interface LoadedScenarioBundle {
@@ -32,9 +44,278 @@ export interface LoadedScenarioBundle {
   compilerWarnings: string[];
 }
 
-export function resolveScenarioAssetUrl(scenarioId: string, relativePath: string): string {
-  const cleanPath = normalizeScenarioPath(relativePath);
+function stripSharedPrefix(rawPath: string): { isShared: boolean; cleanPath: string } {
+  const trimmed = rawPath.trim();
+  if (trimmed.startsWith('@shared/')) {
+    return {
+      isShared: true,
+      cleanPath: normalizeScenarioPath(trimmed.slice('@shared/'.length)),
+    };
+  }
+  return {
+    isShared: false,
+    cleanPath: normalizeScenarioPath(trimmed),
+  };
+}
+
+export function resolveScenarioAssetUrl(
+  scenarioId: string,
+  relativePath: string,
+  opts?: { locale?: ScenarioLocale; assetScope?: AssetScope }
+): string {
+  const { isShared, cleanPath } = stripSharedPrefix(relativePath);
+  if (!isShared && opts?.assetScope === 'locale' && opts.locale) {
+    const loc = normalizeScenarioLocale(opts.locale);
+    return `/scenarios/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(loc)}/${cleanPath}`;
+  }
   return `/scenarios/${encodeURIComponent(scenarioId)}/${cleanPath}`;
+}
+
+export function resolveManifestAssetUrl(
+  scenarioId: string,
+  relativePath: string,
+  manifest?: ScenarioManifest | null,
+  explicitScope?: AssetScope
+): string {
+  const { isShared, cleanPath } = stripSharedPrefix(relativePath);
+  if (isShared) {
+    return resolveScenarioAssetUrl(scenarioId, cleanPath, { assetScope: 'root' });
+  }
+
+  const catalogMatch = manifest?.files.find(
+    (f) => normalizeScenarioPath(f.path) === cleanPath
+  );
+  const scope: AssetScope =
+    explicitScope ??
+    catalogMatch?.assetScope ??
+    (manifest?.isMultilingualOverlay ? 'locale' : 'root');
+
+  return resolveScenarioAssetUrl(scenarioId, cleanPath, {
+    locale: manifest?.resolvedLocale ?? manifest?.locale,
+    assetScope: scope,
+  });
+}
+
+export function resolveScenarioVariant(
+  summary: ScenarioSummary,
+  preferredLocale?: string | null
+): ScenarioVariantSummary {
+  const locales = summary.availableLocales;
+  if (preferredLocale) {
+    const norm = normalizeScenarioLocale(preferredLocale);
+    if (summary.variants[norm]) {
+      return summary.variants[norm];
+    }
+    const primary = norm.split('-')[0];
+    const prefixMatch = locales.find(
+      (loc) => loc === primary || loc.split('-')[0] === primary
+    );
+    if (prefixMatch && summary.variants[prefixMatch]) {
+      return summary.variants[prefixMatch];
+    }
+  }
+
+  if (summary.variants[summary.defaultLocale]) {
+    return summary.variants[summary.defaultLocale];
+  }
+  const first = locales[0];
+  return summary.variants[first];
+}
+
+function resolveTargetLocaleFromManifest(
+  base: ScenarioManifest,
+  requestedLocale?: string | null
+): { defaultLocale: ScenarioLocale; locales: ScenarioLocale[]; targetLocale: ScenarioLocale } {
+  const rawLocales = Array.isArray(base.locales) ? base.locales : [];
+  const uniqueLocales = Array.from(
+    new Set(rawLocales.map((l) => normalizeScenarioLocale(l)).filter(Boolean))
+  );
+  const rawDefault = base.defaultLocale
+    ? normalizeScenarioLocale(base.defaultLocale)
+    : uniqueLocales[0] ?? normalizeScenarioLocale(base.locale);
+  const defaultLocale = uniqueLocales.includes(rawDefault)
+    ? rawDefault
+    : uniqueLocales[0] ?? rawDefault;
+
+  if (uniqueLocales.length === 0) {
+    return {
+      defaultLocale,
+      locales: [defaultLocale],
+      targetLocale: defaultLocale,
+    };
+  }
+
+  if (requestedLocale) {
+    const norm = normalizeScenarioLocale(requestedLocale);
+    if (uniqueLocales.includes(norm)) {
+      return { defaultLocale, locales: uniqueLocales, targetLocale: norm };
+    }
+    const primary = norm.split('-')[0];
+    const prefixMatch = uniqueLocales.find(
+      (loc) => loc === primary || loc.split('-')[0] === primary
+    );
+    if (prefixMatch) {
+      return { defaultLocale, locales: uniqueLocales, targetLocale: prefixMatch };
+    }
+  }
+
+  return { defaultLocale, locales: uniqueLocales, targetLocale: defaultLocale };
+}
+
+export function mergeScenarioManifest(
+  base: ScenarioManifest,
+  overlay: ScenarioLocaleOverlay | null,
+  targetLocale: ScenarioLocale
+): ScenarioManifest {
+  const normalizedTarget = normalizeScenarioLocale(targetLocale);
+
+  if (!overlay) {
+    const files: FileCatalogEntry[] = (base.files ?? []).map((f) => ({
+      ...f,
+      path: normalizeScenarioPath(f.path),
+      assetScope: 'root',
+    }));
+    const theme: ScenarioTheme | undefined = base.theme
+      ? { ...base.theme, wallpaperAssetScope: 'root' }
+      : undefined;
+
+    return {
+      ...base,
+      locale: normalizedTarget,
+      defaultLocale: normalizedTarget,
+      locales: [normalizedTarget],
+      resolvedLocale: normalizedTarget,
+      isMultilingualOverlay: false,
+      theme,
+      files,
+    };
+  }
+
+  const pickStr = (ov?: string, fallback?: string) =>
+    typeof ov === 'string' && ov.trim().length > 0 ? ov : fallback ?? '';
+
+  const theme: ScenarioTheme | undefined =
+    base.theme || overlay.theme
+      ? {
+          ...base.theme,
+          ...overlay.theme,
+          wallpaperAssetScope: overlay.theme?.wallpaperImage ? 'locale' : 'root',
+        }
+      : undefined;
+
+  const playerPrompt: PlayerPromptConfig | undefined =
+    base.playerPrompt || overlay.playerPrompt
+      ? {
+          ...base.playerPrompt,
+          ...overlay.playerPrompt,
+        }
+      : undefined;
+
+  const mergedContacts: Contact[] = (base.contacts ?? []).map((c) => ({ ...c }));
+  for (const ov of overlay.contacts ?? []) {
+    const existingIdx = mergedContacts.findIndex((c) => c.id === ov.id);
+    if (existingIdx !== -1) {
+      mergedContacts[existingIdx] = {
+        ...mergedContacts[existingIdx],
+        ...ov,
+      };
+    } else {
+      mergedContacts.push({
+        id: ov.id,
+        name: ov.name || ov.id,
+        role: ov.role || '',
+        email: ov.email || `${ov.id}@curu-os.local`,
+        avatarColor: ov.avatarColor || '#0284c7',
+        avatarInitials:
+          ov.avatarInitials ||
+          (ov.name || ov.id)
+            .split(/\s+/)
+            .map((p) => p[0] ?? '')
+            .join('')
+            .slice(0, 2)
+            .toUpperCase(),
+        pinned: ov.pinned,
+        status: ov.status,
+        hiddenByDefault: ov.hiddenByDefault,
+      });
+    }
+  }
+
+  const mergedFiles: FileCatalogEntry[] = (base.files ?? []).map((f) => ({
+    ...f,
+    path: normalizeScenarioPath(f.path),
+    assetScope: 'root',
+  }));
+
+  for (const ov of overlay.files ?? []) {
+    const { isShared, cleanPath } = stripSharedPrefix(ov.path);
+    const existingIdx = mergedFiles.findIndex(
+      (f) => normalizeScenarioPath(f.path) === cleanPath
+    );
+    if (existingIdx !== -1) {
+      const existing = mergedFiles[existingIdx];
+      mergedFiles[existingIdx] = {
+        ...existing,
+        ...ov,
+        path: cleanPath,
+        assetScope: isShared ? 'root' : ov.localAsset ? 'locale' : 'root',
+      };
+    } else {
+      mergedFiles.push({
+        ...(ov as FileCatalogEntry),
+        path: cleanPath,
+        assetScope: isShared ? 'root' : 'locale',
+      });
+    }
+  }
+
+  const uniqueLocales = Array.from(
+    new Set(
+      (Array.isArray(base.locales) && base.locales.length > 0
+        ? base.locales
+        : [normalizedTarget]
+      ).map((l) => normalizeScenarioLocale(l))
+    )
+  );
+  const rawDefault = base.defaultLocale
+    ? normalizeScenarioLocale(base.defaultLocale)
+    : uniqueLocales[0] ?? normalizedTarget;
+  const defaultLocale = uniqueLocales.includes(rawDefault)
+    ? rawDefault
+    : uniqueLocales[0] ?? normalizedTarget;
+
+  return {
+    ...base,
+    title: pickStr(overlay.title, base.title),
+    subtitle: pickStr(overlay.subtitle, base.subtitle),
+    description: pickStr(overlay.description, base.description),
+    startTime: pickStr(overlay.startTime, base.startTime),
+    dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
+    storyFile: pickStr(overlay.storyFile, base.storyFile || 'story.ink'),
+    locale: normalizedTarget,
+    defaultLocale,
+    locales: uniqueLocales,
+    resolvedLocale: normalizedTarget,
+    isMultilingualOverlay: true,
+    theme,
+    playerPrompt,
+    contacts: mergedContacts,
+    files: mergedFiles,
+    initialNotes: overlay.initialNotes ?? base.initialNotes,
+  };
+}
+
+function toVariantSummary(manifest: ScenarioManifest): ScenarioVariantSummary {
+  const locale = normalizeScenarioLocale(manifest.resolvedLocale ?? manifest.locale);
+  return {
+    locale,
+    title: manifest.title,
+    subtitle: manifest.subtitle || '',
+    description: manifest.description || '',
+    playerPrompt: manifest.playerPrompt,
+    theme: manifest.theme,
+    isMultilingualOverlay: Boolean(manifest.isMultilingualOverlay),
+  };
 }
 
 export async function fetchScenarioIndex(): Promise<ScenarioSummary[]> {
@@ -58,32 +339,115 @@ export async function fetchScenarioIndex(): Promise<ScenarioSummary[]> {
           throw new AuthRequiredError();
         }
         if (!manifestRes.ok) {
+          const fallbackLoc = 'en';
           return {
             id: entry.id,
-            title: entry.title ?? entry.id,
-            subtitle: 'Scenario pack',
-            description: '',
+            defaultLocale: fallbackLoc,
+            availableLocales: [fallbackLoc],
+            variants: {
+              [fallbackLoc]: {
+                locale: fallbackLoc,
+                title: entry.title ?? entry.id,
+                subtitle: 'Scenario pack',
+                description: '',
+                isMultilingualOverlay: false,
+              },
+            },
           };
         }
-        const manifest = (await manifestRes.json()) as ScenarioManifest;
+
+        const base = (await manifestRes.json()) as ScenarioManifest;
+        const scenarioId = base.id || entry.id;
+
+        if (Array.isArray(base.locales) && base.locales.length > 0) {
+          const { defaultLocale, locales } = resolveTargetLocaleFromManifest(base);
+          const variantEntries = await Promise.all(
+            locales.map(async (loc): Promise<[ScenarioLocale, ScenarioVariantSummary]> => {
+              try {
+                const overlayRes = await fetch(
+                  `/scenarios/${encodeURIComponent(entry.id)}/locales/${encodeURIComponent(loc)}/scenario.json`,
+                  { cache: 'no-store' }
+                );
+                if (overlayRes.status === 401) {
+                  throw new AuthRequiredError();
+                }
+                if (!overlayRes.ok) {
+                  const merged = mergeScenarioManifest(base, {}, loc);
+                  return [loc, toVariantSummary(merged)];
+                }
+                const overlay = (await overlayRes.json()) as ScenarioLocaleOverlay;
+                const merged = mergeScenarioManifest(
+                  {
+                    ...base,
+                    id: scenarioId,
+                    title: base.title || entry.title || entry.id,
+                  },
+                  overlay,
+                  loc
+                );
+                return [loc, toVariantSummary(merged)];
+              } catch (err) {
+                if (err instanceof AuthRequiredError) {
+                  throw err;
+                }
+                const merged = mergeScenarioManifest(
+                  {
+                    ...base,
+                    id: scenarioId,
+                    title: base.title || entry.title || entry.id,
+                  },
+                  {},
+                  loc
+                );
+                return [loc, toVariantSummary(merged)];
+              }
+            })
+          );
+
+          return {
+            id: scenarioId,
+            defaultLocale,
+            availableLocales: locales,
+            variants: Object.fromEntries(variantEntries),
+          };
+        }
+
+        const singleLocale = normalizeScenarioLocale(base.locale);
+        const normalizedManifest = mergeScenarioManifest(
+          {
+            ...base,
+            id: scenarioId,
+            title: base.title || entry.title || entry.id,
+          },
+          null,
+          singleLocale
+        );
         return {
-          id: manifest.id || entry.id,
-          title: manifest.title || entry.title || entry.id,
-          subtitle: manifest.subtitle || '',
-          description: manifest.description || '',
-          locale: manifest.locale,
-          playerPrompt: manifest.playerPrompt,
-          theme: manifest.theme,
+          id: scenarioId,
+          defaultLocale: singleLocale,
+          availableLocales: [singleLocale],
+          variants: {
+            [singleLocale]: toVariantSummary(normalizedManifest),
+          },
         };
       } catch (err) {
         if (err instanceof AuthRequiredError) {
           throw err;
         }
+        const fallbackLoc = 'en';
         return {
           id: entry.id,
-          title: entry.title ?? entry.id,
-          subtitle: 'Scenario pack',
-          description: '',
+          defaultLocale: fallbackLoc,
+          availableLocales: [fallbackLoc],
+          variants: {
+            [fallbackLoc]: {
+              locale: fallbackLoc,
+              title: entry.title ?? entry.id,
+              subtitle: 'Scenario pack',
+              description: '',
+              isMultilingualOverlay: false,
+            },
+          },
         };
       }
     })
@@ -226,7 +590,10 @@ function compileInkSourceInBrowser(
   return { story, warnings: allWarnings };
 }
 
-export async function loadScenarioBundle(scenarioId: string): Promise<LoadedScenarioBundle> {
+export async function loadScenarioBundle(
+  scenarioId: string,
+  requestedLocale?: ScenarioLocale
+): Promise<LoadedScenarioBundle> {
   const manifestUrl = `/scenarios/${encodeURIComponent(scenarioId)}/scenario.json`;
   const manifestRes = await fetch(manifestUrl, { cache: 'no-store' });
   if (manifestRes.status === 401) {
@@ -236,8 +603,33 @@ export async function loadScenarioBundle(scenarioId: string): Promise<LoadedScen
     throw new Error(`Scenario "${scenarioId}" manifest not found (${manifestRes.status})`);
   }
 
-  const manifest = (await manifestRes.json()) as ScenarioManifest;
-  const storyFile = manifest.storyFile || 'story.ink';
+  const base = (await manifestRes.json()) as ScenarioManifest;
+  const isMultilingual = Array.isArray(base.locales) && base.locales.length > 0;
+
+  let manifest: ScenarioManifest;
+  let storyRelPrefix = '';
+
+  if (isMultilingual) {
+    const { targetLocale } = resolveTargetLocaleFromManifest(base, requestedLocale);
+    const overlayUrl = `/scenarios/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(targetLocale)}/scenario.json`;
+    const overlayRes = await fetch(overlayUrl, { cache: 'no-store' });
+    if (overlayRes.status === 401) {
+      throw new AuthRequiredError();
+    }
+    if (!overlayRes.ok) {
+      throw new Error(
+        `Scenario "${scenarioId}" locale manifest "${targetLocale}" not found (${overlayRes.status})`
+      );
+    }
+    const overlay = (await overlayRes.json()) as ScenarioLocaleOverlay;
+    manifest = mergeScenarioManifest(base, overlay, targetLocale);
+    storyRelPrefix = `locales/${targetLocale}/`;
+  } else {
+    const singleLocale = normalizeScenarioLocale(base.locale);
+    manifest = mergeScenarioManifest(base, null, singleLocale);
+  }
+
+  const storyFile = `${storyRelPrefix}${normalizeScenarioPath(manifest.storyFile || 'story.ink')}`;
 
   if (storyFile.toLowerCase().endsWith('.ink')) {
     const tree = await fetchInkTree(scenarioId, storyFile);

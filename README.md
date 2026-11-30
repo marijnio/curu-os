@@ -33,7 +33,7 @@ _**Mail** with flagged threads, attachments, and branching Ink reply actions alo
 - **Ink narrative bridge:** Branching choices, free-text `# INPUT` prompts, reactive `# EVENT_HOOK` triggers (`on_file_open`, `on_audio_play`, `on_email_read`, `on_note_open`), simulated typing & delivery `# DELAY`, dynamic in-world clock/day progression, contact unlocking/presence, and multi-file `INCLUDE` scripts.
 - **Rich media & inline formatting:** Rendered Markdown documents with `{{variable}}` interpolation, image previews, playable voice notes with transcripts and automatic synthesized audio fallback, plus click-to-copy `` `value` `` chips in chat and email.
 - **Director Inspector (`Ctrl/Cmd + Shift + D`):** Inspect and edit live Ink global variables, jump to any Ink knot, manage save checkpoints (with JSON export/import), force-trigger pending hooks, toggle instant typing, and review event logs.
-- **Theming, localization & access control:** Customize OS branding, window title, and desktop wallpaper per scenario; prompt for player variables on launch; built-in English (`en`) and Dutch (`nl`) UI locales; optional password gate (`CURU_PASSWORD`) protecting `/scenarios/*` server-side.
+- **Theming, localization & access control:** Customize OS branding, window title, and desktop wallpaper per scenario; prompt for player variables on launch; choose application UI language (`en` / `nl`) from startup or the Start Menu; author multilingual scenario packs (`locales/<lang>/`) with per-language selection and scoped saves; optional password gate (`CURU_PASSWORD`) protecting `/scenarios/*` server-side.
 
 ---
 

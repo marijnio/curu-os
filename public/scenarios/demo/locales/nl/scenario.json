@@ -1,0 +1,53 @@
+{
+  "title": "Eerste Ochtend — Meridian Archief",
+  "subtitle": "Dag 1 Dienst · Archiefoperaties",
+  "description": "Een korte kennismakingsdienst bij Meridian Archief. Beluister je welkomstbericht, bekijk de ochtendbriefing en bepaal hoe je omgaat met een ongeregistreerde kluistoegang om 02:14.",
+  "dayLabel": "Maandag · Dag 1",
+  "storyFile": "story.ink",
+  "playerPrompt": {
+    "label": "Jouw naam",
+    "placeholder": "bijv. Alex Mercer",
+    "helperText": "Collega’s en werkinstructies spreken je met deze naam aan."
+  },
+  "contacts": [
+    {
+      "id": "system_guide",
+      "name": "Systeemgids",
+      "role": "Curu-OS Inwerkassistent"
+    },
+    {
+      "id": "elena_vance",
+      "name": "Elena Vance",
+      "role": "Operationeel Lead · Verdieping 4"
+    }
+  ],
+  "files": [
+    {
+      "path": "media/sector_badge.png",
+      "name": "Sector_Kluis4_Pas.png"
+    },
+    {
+      "path": "docs/day1_briefing.md",
+      "name": "Dag1_Briefing.md",
+      "folder": "Documents",
+      "kind": "markdown",
+      "sizeLabel": "2.4 KB"
+    },
+    {
+      "path": "docs/access_log_extract.md",
+      "name": "Toegangslog_Extract.md",
+      "folder": "Documents",
+      "kind": "markdown",
+      "sizeLabel": "1.8 KB"
+    },
+    {
+      "path": "media/welcome_briefing.mp3",
+      "name": "Welkomstbriefing_0900.mp3",
+      "folder": "Voice Notes",
+      "kind": "audio",
+      "sizeLabel": "86 KB",
+      "duration": "0:11",
+      "transcript": "Goedemorgen, welkom bij Meridian Archief. Voordat Elena je meeneemt in de stand-up van half tien, kijk even in je Berichten naar de dagbriefing en controleer de meldingen van vannacht. Tot zo."
+    }
+  ]
+}

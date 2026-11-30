@@ -1,4 +1,5 @@
-export type ScenarioLocale = 'en' | 'nl';
+export type ScenarioLocale = string;
+export type AssetScope = 'root' | 'locale';
 
 export interface ScenarioIndexEntry {
   id: string;
@@ -29,6 +30,8 @@ export interface FileCatalogEntry {
   duration?: string;
   transcript?: string;
   unlockedByDefault?: boolean;
+  assetScope?: AssetScope;
+  localAsset?: boolean;
 }
 
 export interface ScenarioTheme {
@@ -37,6 +40,7 @@ export interface ScenarioTheme {
   windowTitle?: string;
   wallpaperColor?: string;
   wallpaperImage?: string;
+  wallpaperAssetScope?: AssetScope;
 }
 
 export interface PlayerPromptConfig {
@@ -56,12 +60,33 @@ export interface InitialNoteEntry {
   updatedAt?: string;
 }
 
+export type ScenarioContactOverride = Partial<Contact> & { id: string };
+export type ScenarioFileOverride = Partial<FileCatalogEntry> & { path: string };
+
+export interface ScenarioLocaleOverlay {
+  title?: string;
+  subtitle?: string;
+  description?: string;
+  startTime?: string;
+  dayLabel?: string;
+  storyFile?: string;
+  theme?: ScenarioTheme;
+  playerPrompt?: PlayerPromptConfig;
+  contacts?: ScenarioContactOverride[];
+  files?: ScenarioFileOverride[];
+  initialNotes?: InitialNoteEntry[];
+}
+
 export interface ScenarioManifest {
   id: string;
   title: string;
   subtitle: string;
   description: string;
   locale?: ScenarioLocale;
+  defaultLocale?: ScenarioLocale;
+  locales?: ScenarioLocale[];
+  resolvedLocale?: ScenarioLocale;
+  isMultilingualOverlay?: boolean;
   startTime: string;
   dayLabel: string;
   storyFile: string;

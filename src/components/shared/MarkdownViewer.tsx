@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Loader2, AlertCircle } from 'lucide-react';
-import { resolveScenarioAssetUrl } from '../../engine/scenarioLoader';
+import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { selectTranslations } from '../../engine/i18n';
 import { interpolateTemplate } from '../../engine/templateVars';
 import { useOsStore } from '../../store/useOsStore';
@@ -23,9 +23,10 @@ interface MarkdownViewerProps {
 
 export function MarkdownViewer({ path }: MarkdownViewerProps) {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const manifest = useOsStore((s) => s.manifest);
   const templateVars = useOsStore((s) => s.templateVars);
   const t = useOsStore(selectTranslations);
-  const url = resolveScenarioAssetUrl(scenarioId, path);
+  const url = resolveManifestAssetUrl(scenarioId, path, manifest);
 
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

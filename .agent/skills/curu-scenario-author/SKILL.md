@@ -92,7 +92,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
 ```
 
 ### Field Notes
-- `locale` (optional): UI language for OS chrome, apps, notifications, and Scenario Selector (`"en"` | `"nl"`, defaults to `"en"`). Note that internal `files[].folder` enum values in `scenario.json` must remain `"Documents" | "Images" | "Voice Notes" | "Downloads"` even when `locale` is `"nl"`.
+- `locale` (optional): Legacy single-language hint (any valid BCP-47/ISO tag like `"en"`, `"nl"`, `"de"`). For scenarios offered in multiple languages, use `locales` + `defaultLocale` with `locales/<lang>/` overlays (see Section 5). Note that internal `files[].folder` enum values in `scenario.json` must remain `"Documents" | "Images" | "Voice Notes" | "Downloads"` in every locale.
 - `startTime`: 24-hour `"HH:MM"` string (e.g. `"09:00"`).
 - `playerPrompt` (optional): Prompts the player for a pre-start variable (typically their name) before launching a fresh scenario:
   - `enabled`: Boolean (defaults to `true` when `playerPrompt` is present).
@@ -234,9 +234,43 @@ Plain text without Markdown delimiters and line breaks render as-is, and Ink `{v
 
 ---
 
-## 5. Validation Workflow
+## 5. Multilingual Scenario Packs (`locales/<lang>/`)
+
+A scenario pack can offer multiple languages from a single folder under `scenarios/<scenario_id>/` and a single entry in `scenarios/index.json`, without duplicating shared media or configuration:
+
+```text
+scenarios/<scenario_id>/
+├── scenario.json               # Shared base config: id, defaultLocale, locales[], startTime, base contacts & shared files
+├── media/                      # Shared images/audio used across all languages
+└── locales/
+    ├── en/
+    │   ├── scenario.json       # English overlay (title, subtitle, description, dayLabel, localized docs/contacts)
+    │   ├── story.ink           # English Ink script (compiled to locales/en/story.json)
+    │   ├── docs/               # English Markdown documents
+    │   └── media/              # Optional English-only audio/images
+    └── nl/
+        ├── scenario.json       # Dutch overlay
+        ├── story.ink           # Dutch Ink script (compiled to locales/nl/story.json)
+        └── docs/               # Dutch Markdown documents
+```
+
+### Root `scenario.json` + Overlay Merge Rules
+- Set `"locales": ["en", "nl"]` and `"defaultLocale": "en"` in the root `scenario.json`. Any valid BCP-47/ISO language tag is supported.
+- Each `locales/<lang>/scenario.json` is merged onto the root manifest:
+  - **Top-level metadata:** `title`, `subtitle`, `description`, `dayLabel`, `startTime`, `storyFile` (defaults to `"story.ink"` inside `locales/<lang>/`), `theme`, and `playerPrompt` shallow-merge over the root values.
+  - **Contacts:** Merged by `id` (override localized `name`/`role` without repeating `email` or `avatarColor`, or add locale-specific contacts).
+  - **Files & Asset Scoping:**
+    - Files declared in root `scenario.json` resolve from `scenarios/<id>/...` (`root` scope).
+    - A matching `path` in `locales/<lang>/scenario.json` updates display metadata (`name`, `transcript`, `sizeLabel`) while keeping `root` scope unless `"localAsset": true` is set.
+    - New files declared only in `locales/<lang>/scenario.json` resolve from `scenarios/<id>/locales/<lang>/...` (`locale` scope), unless prefixed with `@shared/` (e.g. `@shared/media/photo.png`) which resolves from the scenario root.
+- Saved progress and checkpoints are automatically scoped per `(scenarioId, locale)` so players can play different languages independently.
+- `npm run validate` validates every locale's merged manifest, Ink compilation, and asset paths, and emits parity warnings if a translation omits contacts or non-audio files present in `defaultLocale`.
+
+---
+
+## 6. Validation Workflow
 
 After editing or creating a scenario pack:
-1. Run `npm run validate` (or `curu-os validate`) to verify `index.json`, `scenario.json` schemas, Ink compilation, `# SENDER` IDs, and asset paths.
-2. Run `npm run compile:ink` if you only want to compile `story.ink` into `story.json` with zero errors.
+1. Run `npm run validate` (or `curu-os validate`) to verify `index.json`, `scenario.json` schemas, Ink compilation, `# SENDER` IDs, asset paths, and cross-locale parity.
+2. Run `npm run compile:ink` if you only want to compile `story.ink` files into `story.json` with zero errors.
 3. Run `npm run dev` and inspect the live state in **Start Menu → Director / Debug Inspector** (`Ctrl/Cmd + Shift + D`).

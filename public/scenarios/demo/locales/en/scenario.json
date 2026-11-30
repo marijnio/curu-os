@@ -1,0 +1,49 @@
+{
+  "title": "First Morning — Meridian Archive",
+  "subtitle": "Day 1 Shift · Archive Operations",
+  "description": "A short introductory shift inside Meridian Archive. Check your onboarding voice note, inspect the morning briefing, and decide how to handle an unlogged 02:14 AM vault entry.",
+  "dayLabel": "Monday · Day 1",
+  "storyFile": "story.ink",
+  "playerPrompt": {
+    "label": "Your Name",
+    "placeholder": "e.g. Alex Mercer",
+    "helperText": "Colleagues and shift briefings will address you by this name."
+  },
+  "contacts": [
+    {
+      "id": "system_guide",
+      "name": "System Guide",
+      "role": "Curu-OS Onboarding Assistant"
+    },
+    {
+      "id": "elena_vance",
+      "name": "Elena Vance",
+      "role": "Operations Lead · Floor 4"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/day1_briefing.md",
+      "name": "Day1_Briefing.md",
+      "folder": "Documents",
+      "kind": "markdown",
+      "sizeLabel": "2.4 KB"
+    },
+    {
+      "path": "docs/access_log_extract.md",
+      "name": "Access_Log_Extract.md",
+      "folder": "Documents",
+      "kind": "markdown",
+      "sizeLabel": "1.8 KB"
+    },
+    {
+      "path": "media/welcome_briefing.mp3",
+      "name": "Welcome_Briefing_0900.mp3",
+      "folder": "Voice Notes",
+      "kind": "audio",
+      "sizeLabel": "86 KB",
+      "duration": "0:11",
+      "transcript": "Morning, welcome to Meridian Archive. Before Elena pulls you into the 9:30 standup, check your Messages for the Day 1 briefing file and verify anything marked overnight. Talk in a sec."
+    }
+  ]
+}

@@ -16,7 +16,7 @@ import {
 import type { FolderName } from '../../types/scenario';
 import type { VirtualFile } from '../../types/os';
 import { selectTranslations } from '../../engine/i18n';
-import { resolveScenarioAssetUrl } from '../../engine/scenarioLoader';
+import { resolveManifestAssetUrl } from '../../engine/scenarioLoader';
 import { useOsStore } from '../../store/useOsStore';
 import { MarkdownViewer } from '../shared/MarkdownViewer';
 import { AudioPlayer } from '../shared/AudioPlayer';
@@ -30,6 +30,7 @@ const FOLDERS: FolderName[] = [
 
 export function FileExplorerApp() {
   const scenarioId = useOsStore((s) => s.scenarioId);
+  const manifest = useOsStore((s) => s.manifest);
   const files = useOsStore((s) => s.files);
   const selectedFolder = useOsStore((s) => s.selectedFolder);
   const selectedFileId = useOsStore((s) => s.selectedFileId);
@@ -115,7 +116,7 @@ export function FileExplorerApp() {
       return (
         <div className="flex flex-col items-center justify-center gap-3">
           <img
-            src={resolveScenarioAssetUrl(scenarioId, file.path)}
+            src={resolveManifestAssetUrl(scenarioId, file.path, manifest, file.assetScope)}
             alt={file.name}
             className="max-h-[380px] w-auto rounded border border-slate-300 bg-slate-900 object-contain shadow-sm"
           />
