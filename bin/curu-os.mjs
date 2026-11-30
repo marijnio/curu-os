@@ -410,7 +410,7 @@ scenarios/*/locales/*/story.json
         storyFile: 'story.ink',
         theme: {
           osName: 'Curu-OS',
-          osVersion: 'v0.6',
+          osVersion: 'v0.7',
           wallpaperColor: '#1b2d6b',
         },
         contacts: [

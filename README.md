@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/q-marijn/curu-os/releases"><img src="https://img.shields.io/badge/release-v0.6.0-0067c0" alt="Release v0.6.0" /></a>
+  <a href="https://github.com/q-marijn/curu-os/releases"><img src="https://img.shields.io/badge/release-v0.7.0-0067c0" alt="Release v0.7.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="Node.js 20+" />
   <a href="https://github.com/q-marijn/curu-os/pkgs/container/curu-os"><img src="https://img.shields.io/badge/docker-ghcr.io-2496ed" alt="Docker Image on GHCR" /></a>
@@ -153,10 +153,10 @@ npm run build      # Build standalone static bundle into ./dist (without demo)
 
 ### 3. Pinning Engine Versions
 
-In your scenario repository, pin both `package.json` and `docker-compose.yml` to a `curu-os` release tag (for example `v0.6.0`):
+In your scenario repository, pin both `package.json` and `docker-compose.yml` to a `curu-os` release tag (for example `v0.7.0`):
 
-- `package.json`: `"curu-os": "github:q-marijn/curu-os#v0.6.0"`
-- `docker-compose.yml`: `image: ghcr.io/q-marijn/curu-os:0.6.0`
+- `package.json`: `"curu-os": "github:q-marijn/curu-os#v0.7.0"`
+- `docker-compose.yml`: `image: ghcr.io/q-marijn/curu-os:0.7.0`
 
 When upgrading to a newer `curu-os` tag, run `npm install && npm run sync-skill` inside the scenario repo to refresh Antigravity's authoring skill and workspace constraints rule.
 
