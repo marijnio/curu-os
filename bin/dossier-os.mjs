@@ -416,7 +416,7 @@ scenarios/*/locales/*/story.json
         storyFile: 'story.ink',
         theme: {
           osName: 'DossierOS',
-          osVersion: 'v0.7',
+          osVersion: 'v0.8',
           wallpaperColor: '#1b2d6b',
         },
         contacts: [

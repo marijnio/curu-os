@@ -24,7 +24,7 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
   },
   "theme": {
     "osName": "DossierOS",
-    "osVersion": "v0.7",
+    "osVersion": "v0.8",
     "windowTitle": "First Morning — Meridian Archive",
     "wallpaperColor": "#1b2d6b",
     "wallpaperImage": "media/wallpaper.jpg"
