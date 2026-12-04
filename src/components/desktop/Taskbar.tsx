@@ -15,7 +15,7 @@ export function Taskbar() {
   const openApp = useOsStore((s) => s.openApp);
   const minimizeApp = useOsStore((s) => s.minimizeApp);
 
-  const osName = manifest?.theme?.osName || 'Curu-OS';
+  const osName = manifest?.theme?.osName || 'DossierOS';
   const t = useOsStore(selectTranslations);
 
   const unreadChatCounts = useOsStore((s) => s.unreadChatCounts);
@@ -116,7 +116,7 @@ export function Taskbar() {
               : 'text-white hover:bg-[#22262e] hover:text-[#6cc0f5]'
           }`}
         >
-          {/* Distinct Curu-OS geometric mark (not Windows 4-pane flag) */}
+          {/* Distinct DossierOS geometric mark (not Windows 4-pane flag) */}
           <svg
             viewBox="0 0 20 20"
             className="h-4 w-4 fill-current"

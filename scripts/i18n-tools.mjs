@@ -899,10 +899,10 @@ function parseI18nArgs(rawArgv) {
 }
 
 function printI18nHelp() {
-  console.log(`curu-os i18n — Single-Source-of-Truth Ink Localization Tools
+  console.log(`dossier-os i18n — Single-Source-of-Truth Ink Localization Tools
 
 Usage:
-  curu-os i18n <subcommand> [options]
+  dossier-os i18n <subcommand> [options]
 
 Subcommands:
   extract   Insert stable # ID: tags into untagged story.ink lines/choices and sync locales/<lang>/strings.json
@@ -1187,7 +1187,7 @@ function runI18nExport(flags, scenariosDir) {
 function runI18nImport(args, flags, scenariosDir) {
   const inputFile = args[0];
   if (!inputFile) {
-    throw new Error('Usage: curu-os i18n import <file.csv|file.json> --scenario <id> --locale <lang>');
+    throw new Error('Usage: dossier-os i18n import <file.csv|file.json> --scenario <id> --locale <lang>');
   }
   if (typeof flags.locale !== 'string' || !flags.locale.trim()) {
     throw new Error('Pass --locale <lang> when importing translations.');

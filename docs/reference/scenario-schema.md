@@ -23,7 +23,7 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
     "required": true
   },
   "theme": {
-    "osName": "Curu-OS",
+    "osName": "DossierOS",
     "osVersion": "v0.7",
     "windowTitle": "First Morning — Meridian Archive",
     "wallpaperColor": "#1b2d6b",
@@ -33,8 +33,8 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
     {
       "id": "system_guide",
       "name": "System Guide",
-      "role": "Curu-OS Onboarding Assistant",
-      "email": "guide@curu-os.local",
+      "role": "DossierOS Onboarding Assistant",
+      "email": "guide@dossier-os.local",
       "avatarColor": "#059669",
       "avatarInitials": "SG",
       "pinned": true,

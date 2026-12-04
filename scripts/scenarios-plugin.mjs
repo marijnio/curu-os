@@ -36,20 +36,20 @@ function findScenarioSubdir(filePath, scenariosDir) {
 function logCompileResults(results, logger) {
   for (const item of results) {
     logger.info(
-      `[curu-scenarios] compiled ${path.relative(process.cwd(), item.inkPath)} -> ${path.relative(process.cwd(), item.outPath)}`
+      `[dossier-scenarios] compiled ${path.relative(process.cwd(), item.inkPath)} -> ${path.relative(process.cwd(), item.outPath)}`
     );
     for (const warn of item.warnings) {
-      logger.warn(`[curu-scenarios] warning: ${warn}`);
+      logger.warn(`[dossier-scenarios] warning: ${warn}`);
     }
   }
 }
 
-export function curuScenariosPlugin({ scenariosDir, isExternal = false }) {
+export function dossierScenariosPlugin({ scenariosDir, isExternal = false }) {
   const resolvedScenariosDir = path.resolve(scenariosDir);
   let resolvedOutDir = path.resolve(process.cwd(), 'dist');
 
   return {
-    name: 'curu-os-scenarios',
+    name: 'dossier-os-scenarios',
     configResolved(config) {
       const outDir = config.build?.outDir || 'dist';
       resolvedOutDir = path.isAbsolute(outDir)
@@ -77,7 +77,7 @@ export function curuScenariosPlugin({ scenariosDir, isExternal = false }) {
         });
       } catch (err) {
         server.config.logger.error(
-          `[curu-scenarios] ${err instanceof Error ? err.message : String(err)}`
+          `[dossier-scenarios] ${err instanceof Error ? err.message : String(err)}`
         );
       }
 
@@ -169,16 +169,16 @@ export function curuScenariosPlugin({ scenariosDir, isExternal = false }) {
                 target.baseDir
               );
               server.config.logger.info(
-                `[curu-scenarios] recompiled ${path.relative(process.cwd(), target.inkPath)} -> ${path.relative(process.cwd(), outPath)}`
+                `[dossier-scenarios] recompiled ${path.relative(process.cwd(), target.inkPath)} -> ${path.relative(process.cwd(), outPath)}`
               );
               for (const w of warnings) {
-                server.config.logger.warn(`[curu-scenarios] warning: ${w}`);
+                server.config.logger.warn(`[dossier-scenarios] warning: ${w}`);
               }
             }
             server.ws.send({ type: 'full-reload' });
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            server.config.logger.error(`[curu-scenarios] compile error:\n${message}`);
+            server.config.logger.error(`[dossier-scenarios] compile error:\n${message}`);
             server.ws.send({
               type: 'error',
               err: { message, stack: '' },
@@ -209,7 +209,7 @@ export function curuScenariosPlugin({ scenariosDir, isExternal = false }) {
       fs.mkdirSync(destDir, { recursive: true });
       fs.cpSync(resolvedScenariosDir, destDir, { recursive: true, force: true });
       console.log(
-        `[curu-scenarios] copied scenarios from ${resolvedScenariosDir} -> ${destDir}`
+        `[dossier-scenarios] copied scenarios from ${resolvedScenariosDir} -> ${destDir}`
       );
     },
   };

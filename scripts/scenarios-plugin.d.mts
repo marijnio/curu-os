@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite';
 
-export function curuScenariosPlugin(options: {
+export function dossierScenariosPlugin(options: {
   scenariosDir: string;
   isExternal?: boolean;
 }): Plugin;

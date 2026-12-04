@@ -13,8 +13,8 @@ export function resolveScenariosDir(explicitDir) {
   if (explicitDir) {
     return path.resolve(explicitDir);
   }
-  if (process.env.CURU_SCENARIOS_DIR) {
-    return path.resolve(process.env.CURU_SCENARIOS_DIR);
+  if (process.env.DOSSIER_SCENARIOS_DIR) {
+    return path.resolve(process.env.DOSSIER_SCENARIOS_DIR);
   }
   return DEFAULT_SCENARIOS_DIR;
 }

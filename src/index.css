@@ -34,18 +34,18 @@
 }
 
 /* Flat corporate workstation blue desktop */
-.curu-wallpaper {
+.dossier-wallpaper {
   background-color: #1b2d6b;
 }
 
 /* Crisp light-paper Markdown styling for internal memos and logs */
-.curu-markdown {
+.dossier-markdown {
   color: #1f2328;
   font-size: 0.9rem;
   line-height: 1.65;
 }
 
-.curu-markdown h1 {
+.dossier-markdown h1 {
   font-size: 1.28rem;
   font-weight: 700;
   color: #111827;
@@ -54,7 +54,7 @@
   border-bottom: 1px solid #e5e7eb;
 }
 
-.curu-markdown h2 {
+.dossier-markdown h2 {
   font-size: 1.04rem;
   font-weight: 600;
   color: #0f172a;
@@ -62,7 +62,7 @@
   margin-bottom: 0.45rem;
 }
 
-.curu-markdown h3 {
+.dossier-markdown h3 {
   font-size: 0.94rem;
   font-weight: 600;
   color: #1e293b;
@@ -70,36 +70,36 @@
   margin-bottom: 0.35rem;
 }
 
-.curu-markdown p {
+.dossier-markdown p {
   margin-bottom: 0.75rem;
   color: #1f2328;
 }
 
-.curu-markdown ul,
-.curu-markdown ol {
+.dossier-markdown ul,
+.dossier-markdown ol {
   margin-bottom: 0.85rem;
   padding-left: 1.35rem;
   color: #1f2328;
 }
 
-.curu-markdown ul {
+.dossier-markdown ul {
   list-style-type: disc;
 }
 
-.curu-markdown ol {
+.dossier-markdown ol {
   list-style-type: decimal;
 }
 
-.curu-markdown li {
+.dossier-markdown li {
   margin-bottom: 0.3rem;
 }
 
-.curu-markdown strong {
+.dossier-markdown strong {
   color: #0f172a;
   font-weight: 600;
 }
 
-.curu-markdown blockquote {
+.dossier-markdown blockquote {
   border-left: 3px solid #0067c0;
   background: #f3f6fa;
   padding: 0.6rem 0.9rem;
@@ -108,7 +108,7 @@
   color: #334155;
 }
 
-.curu-markdown code {
+.dossier-markdown code {
   font-family: Consolas, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   font-size: 0.84em;
   background: #f1f5f9;
@@ -118,7 +118,7 @@
   border: 1px solid #e2e8f0;
 }
 
-.curu-markdown pre {
+.dossier-markdown pre {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 3px;
@@ -127,60 +127,60 @@
   margin: 0.9rem 0;
 }
 
-.curu-markdown pre code {
+.dossier-markdown pre code {
   background: transparent;
   border: none;
   padding: 0;
   color: #0f172a;
 }
 
-.curu-markdown-table-wrap {
+.dossier-markdown-table-wrap {
   width: 100%;
   overflow-x: auto;
   margin: 0.9rem 0;
 }
 
-.curu-markdown table {
+.dossier-markdown table {
   width: 100%;
   border-collapse: collapse;
   margin: 0.9rem 0;
   font-size: 0.83rem;
 }
 
-.curu-markdown-table-wrap table {
+.dossier-markdown-table-wrap table {
   margin: 0;
 }
 
-.curu-markdown th,
-.curu-markdown td {
+.dossier-markdown th,
+.dossier-markdown td {
   border: 1px solid #e5e7eb;
   padding: 0.45rem 0.65rem;
   vertical-align: top;
 }
 
-.curu-markdown th:not([align]),
-.curu-markdown td:not([align]) {
+.dossier-markdown th:not([align]),
+.dossier-markdown td:not([align]) {
   text-align: left;
 }
 
-.curu-markdown th {
+.dossier-markdown th {
   background: #f8fafc;
   color: #111827;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.curu-markdown td code {
+.dossier-markdown td code {
   white-space: nowrap;
 }
 
-.curu-markdown hr {
+.dossier-markdown hr {
   border: none;
   border-top: 1px solid #e5e7eb;
   margin: 1rem 0;
 }
 
-@keyframes curu-msg-in {
+@keyframes dossier-msg-in {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -191,7 +191,7 @@
   }
 }
 
-@keyframes curu-toast-in {
+@keyframes dossier-toast-in {
   from {
     opacity: 0;
     transform: translateX(12px);
@@ -202,17 +202,17 @@
   }
 }
 
-.curu-msg-enter {
-  animation: curu-msg-in 180ms ease-out both;
+.dossier-msg-enter {
+  animation: dossier-msg-in 180ms ease-out both;
 }
 
-.curu-toast-enter {
-  animation: curu-toast-in 220ms ease-out both;
+.dossier-toast-enter {
+  animation: dossier-toast-in 220ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .curu-msg-enter,
-  .curu-toast-enter {
+  .dossier-msg-enter,
+  .dossier-toast-enter {
     animation: none;
   }
 }

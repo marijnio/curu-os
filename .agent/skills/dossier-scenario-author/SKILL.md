@@ -1,16 +1,16 @@
 ---
-name: curu-scenario-author
-description: Author, extend, and validate self-contained Curu-OS narrative scenario packs using Ink (story.ink), scenario.json, Markdown docs, and media assets without modifying React UI code.
+name: dossier-scenario-author
+description: Author, extend, and validate self-contained DossierOS narrative scenario packs using Ink (story.ink), scenario.json, Markdown docs, and media assets without modifying React UI code.
 ---
 
-# Curu-OS Scenario Authoring Guide
+# DossierOS Scenario Authoring Guide
 
-Curu-OS separates its React desktop runtime from self-contained **Scenario Packs** located either in an external scenario repository at `scenarios/<scenario_id>/` (recommended for separate projects), inside the engine repo at `public/scenarios/<scenario_id>/`, or at `./scenarios/<scenario_id>/` when mounted into a Docker container.
+DossierOS separates its React desktop runtime from self-contained **Scenario Packs** located either in an external scenario repository at `scenarios/<scenario_id>/` (recommended for separate projects), inside the engine repo at `public/scenarios/<scenario_id>/`, or at `./scenarios/<scenario_id>/` when mounted into a Docker container.
 
 ## 1. Scenario Directory Layout
 
 ```text
-scenarios/                      # (or public/scenarios/ inside the curu-os engine repo)
+scenarios/                      # (or public/scenarios/ inside the dossier-os engine repo)
 ├── index.json                  # Registry array listing every selectable scenario
 └── <scenario_id>/
     ├── scenario.json           # Contacts, initial clock, metadata, optional theme, and file catalog
@@ -52,7 +52,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
     "required": true
   },
   "theme": {
-    "osName": "Curu-OS",
+    "osName": "DossierOS",
     "osVersion": "v0.1",
     "windowTitle": "First Morning — Meridian Archive",
     "wallpaperColor": "#1b2d6b",
@@ -62,8 +62,8 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
     {
       "id": "system_guide",
       "name": "System Guide",
-      "role": "Curu-OS Onboarding Assistant",
-      "email": "guide@curu-os.local",
+      "role": "DossierOS Onboarding Assistant",
+      "email": "guide@dossier-os.local",
       "avatarColor": "#059669",
       "avatarInitials": "SG",
       "pinned": true,
@@ -101,7 +101,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
   - `required`: Boolean (defaults to `true`).
   - **Markdown & Template Interpolation:** Use `{{player_name}}` (or `{{any_ink_global}}`) inside `docs/*.md`, voice note transcripts, `initialNotes`, `# NOTE_ADD`, and manifest labels (`dayLabel`).
 - `theme` (optional): Customize OS branding and desktop background without writing React code:
-  - `osName`: Start Menu & taskbar branding (defaults to `"Curu-OS"`).
+  - `osName`: Start Menu & taskbar branding (defaults to `"DossierOS"`).
   - `osVersion`: Start Menu version badge (defaults to `"v0.1"`).
   - `windowTitle`: Browser tab `<title>` override (defaults to `"<title> — <osName>"`).
   - `wallpaperColor`: CSS background color for the desktop (defaults to `"#1b2d6b"`).
@@ -122,7 +122,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
 
 ## 3. Ink Tag Bridge (`#` Stage Directions)
 
-Curu-OS interprets Ink `#` tags attached to story lines and choices as desktop OS events.
+DossierOS interprets Ink `#` tags attached to story lines and choices as desktop OS events.
 
 | Tag Syntax | Behavior |
 | :--- | :--- |
@@ -130,7 +130,7 @@ Curu-OS interprets Ink `#` tags attached to story lines and choices as desktop O
 | `# SENDER: <contact_id>` | Sets active contact ID for chat bubbles or email sender. |
 | `# SUBJECT: <text>` | Starts a new email when `# CHANNEL: email` is active. Subsequent email lines without `# SUBJECT:` append paragraphs to the same email. |
 | `# VOICE_LINE: <path> [\| duration: <mm:ss>] [\| transcript: <text>]` | **Replaces** the Ink line's text bubble with a playable voice message bubble in Messages and registers the file in `Voice Notes`. Uses the Ink line's text as the expandable transcript (unless overridden) and inherits `duration` from `scenario.json` when omitted. |
-| `# VOICE_NOTE: <path> [\| duration: <mm:ss>] [\| transcript: <text>]` | Sends a playable voice message bubble in Messages (keeping any line text above it as a caption) and registers the file in `Voice Notes` and `Downloads`. Inherits `duration` and `transcript` from `scenario.json` when omitted. Escape `\|` inside `.ink` files (`\\|` in source) because `|` is an Ink delimiter. If the audio file is absent, Curu-OS plays a synthesized cadence fallback automatically. |
+| `# VOICE_NOTE: <path> [\| duration: <mm:ss>] [\| transcript: <text>]` | Sends a playable voice message bubble in Messages (keeping any line text above it as a caption) and registers the file in `Voice Notes` and `Downloads`. Inherits `duration` and `transcript` from `scenario.json` when omitted. Escape `\|` inside `.ink` files (`\\|` in source) because `|` is an Ink delimiter. If the audio file is absent, DossierOS plays a synthesized cadence fallback automatically. |
 | `# ATTACHMENT: <path>` | Attaches a clickable file card to the current chat message or email and registers it in File Explorer (`Unified Media Routing`). |
 | `# FILE_UNLOCK: <path>` | Unlocks a file directly in File Explorer (optional `\| folder: Documents \| name: Custom.md`). |
 | `# NOTE_ADD: <title> \| content: <text>` | Appends a new note in **Notes** stamped with the current clock, shows a toast notification, and increments the Notes unread badge until opened. Supports optional `\| id: <note_id>`, `\\|` escaping in `.ink`, `\n` line breaks, and `{{template}}` vars. |
@@ -147,7 +147,7 @@ Curu-OS interprets Ink `#` tags attached to story lines and choices as desktop O
 | `# FLAG_EMAIL` | Marks the active email as flagged in Mail. |
 | `# TYPING_DELAY: <ms>` | Overrides typing indicator duration in ms for the current chat line. |
 | `# DELAY: <ms \| Ns>` | Pauses delivery for the specified duration (milliseconds or seconds, e.g. `4000` or `4s`) before applying this line's email, chat, file, note, or time update. Use `0` to skip default email arrival delay. |
-| `# ID: <key>` | Marks a line, choice (inside `[... # ID: <key>]`), or tag-only beat with a stable translation key resolved against `locales/<lang>/strings.json` in multilingual packs. Auto-managed via `curu-os i18n extract`. |
+| `# ID: <key>` | Marks a line, choice (inside `[... # ID: <key>]`), or tag-only beat with a stable translation key resolved against `locales/<lang>/strings.json` in multilingual packs. Auto-managed via `dossier-os i18n extract`. |
 | `# SILENT` | Placed on an Ink choice to avoid echoing the choice text as an outgoing player chat bubble. |
 
 ### Multi-File Ink Scripts (`INCLUDE`)
@@ -224,7 +224,7 @@ Chat messages in **Messages** (both incoming and outgoing) and email body paragr
 - `*italic*` renders as *italic* emphasis.
 - `` `value` `` renders as an interactive **click-to-copy** monospace chip that copies the literal text inside the backticks to the player's clipboard and shows a brief `"Copied"` / `"Gekopieerd"` confirmation.
 
-This is especially helpful when Curu-OS acts as a companion workbench alongside an external application, letting players copy exact values with one click:
+This is especially helpful when DossierOS acts as a companion workbench alongside an external application, letting players copy exact values with one click:
 
 ```ink
 # CHANNEL: chat
@@ -266,39 +266,39 @@ scenarios/<scenario_id>/
     - A matching `path` in `locales/<lang>/scenario.json` updates display metadata (`name`, `transcript`, `sizeLabel`) while keeping `root` scope unless `"localAsset": true` is set.
     - New files declared only in `locales/<lang>/scenario.json` resolve from `scenarios/<id>/locales/<lang>/...` (`locale` scope), unless prefixed with `@shared/` (e.g. `@shared/media/photo.png`) which resolves from the scenario root.
 
-### Translation Workflow (`curu-os i18n`)
+### Translation Workflow (`dossier-os i18n`)
 1. Write all logic, `# TAG`s, and `defaultLocale` prose in `story.ink` (using `{var}` for Ink variables).
-2. Run `curu-os i18n extract` (or `npm run i18n -- extract`) to automatically inject `# ID: <key>` tags into untagged lines and choices (placed **inside** choice brackets `+ [Choice text # ID: intro_c1]`) and sync `locales/<lang>/strings.json`.
+2. Run `dossier-os i18n extract` (or `npm run i18n -- extract`) to automatically inject `# ID: <key>` tags into untagged lines and choices (placed **inside** choice brackets `+ [Choice text # ID: intro_c1]`) and sync `locales/<lang>/strings.json`.
    - Translatable tag payloads attach to derived subkeys: `<id>.subject`, `<id>.set_day`, `<id>.input.placeholder`, `<id>.input.button`, `<id>.note.title` / `<id>.note.content` (or `<id>.note.<note_id>.title`), `<id>.file_unlock.name`, and `<id>.voice.transcript`.
    - Avoid inline Ink conditional/alternation syntax (`{cond: A | B}`) inside `# ID:` lines — split into conditional Ink lines so each variant translates cleanly.
    - Prefer language-neutral hooks (`on_email_read:sender:<id>` and `on_note_open:id:<note_id>`) over `subject:`/`title:` matchers.
-3. Export/import translator sheets with `curu-os i18n export` / `import` (`.csv` or `.json`), and check coverage with `curu-os i18n status`.
+3. Export/import translator sheets with `dossier-os i18n export` / `import` (`.csv` or `.json`), and check coverage with `dossier-os i18n status`.
 4. Legacy packs that set `"storyFile": "story.ink"` inside `locales/<lang>/scenario.json` with per-locale `.ink` files remain supported without warnings.
 - Saved progress and checkpoints are automatically scoped per `(scenarioId, locale)` so players can play different languages independently.
 - `npm run validate` validates the shared Ink script against every locale's merged manifest and asset paths, verifies `strings.json` completeness and `{var}` placeholder parity, and emits parity warnings if a translation omits contacts or non-audio files present in `defaultLocale`.
 
 ---
 
-## 6. Voice Notes & Audio Import (`curu-os voice`)
+## 6. Voice Notes & Audio Import (`dossier-os voice`)
 
-Curu-OS standardizes voice clips on **64 kbps, 24 kHz, mono MP3 (`-16 LUFS`)** so speech stays compact (~86 KB per 11 s) and plays across all browsers.
+DossierOS standardizes voice clips on **64 kbps, 24 kHz, mono MP3 (`-16 LUFS`)** so speech stays compact (~86 KB per 11 s) and plays across all browsers.
 
 1. **Export a recording script** from drafted chat lines (for Google AI Studio or voice actors):
    ```bash
-   curu-os voice script --scenario <id> --all-chat --out voice-script.md --manifest voice-batch.json
+   dossier-os voice script --scenario <id> --all-chat --out voice-script.md --manifest voice-batch.json
    ```
 2. **Convert & import audio** (`.wav`, `.m4a`, `.ogg`, `.flac`, `.mp3`; requires system `ffmpeg`):
    ```bash
    # Convert a single clip and replace a drafted Ink chat line with # VOICE_LINE:
-   curu-os voice import ./raw/welcome.wav --scenario <id> --name welcome_briefing --replace-line story.ink:12
+   dossier-os voice import ./raw/welcome.wav --scenario <id> --name welcome_briefing --replace-line story.ink:12
 
    # Or batch import a folder / manifest (--locale <lang> or --shared for multilingual packs)
-   curu-os voice import ./raw --scenario <id> --locale en --trim-silence
+   dossier-os voice import ./raw --scenario <id> --locale en --trim-silence
    ```
    - `voice import` writes `media/<slug>.mp3`, updates `scenario.json` (`duration`, `sizeLabel`, `transcript`), and—with `--replace-line`—appends `# VOICE_LINE: media/<slug>.mp3` onto the target line.
 3. **Audit voice assets** before validating:
    ```bash
-   curu-os voice check
+   dossier-os voice check
    ```
 
 ---
@@ -306,6 +306,6 @@ Curu-OS standardizes voice clips on **64 kbps, 24 kHz, mono MP3 (`-16 LUFS`)** s
 ## 7. Validation Workflow
 
 After editing or creating a scenario pack:
-1. Run `npm run validate` (or `curu-os validate`) to verify `index.json`, `scenario.json` schemas, Ink compilation, `# SENDER` IDs, asset paths, and cross-locale parity.
+1. Run `npm run validate` (or `dossier-os validate`) to verify `index.json`, `scenario.json` schemas, Ink compilation, `# SENDER` IDs, asset paths, and cross-locale parity.
 2. Run `npm run compile:ink` if you only want to compile `story.ink` files into `story.json` with zero errors.
 3. Run `npm run dev` and inspect the live state in **Start Menu → Director / Debug Inspector** (`Ctrl/Cmd + Shift + D`).

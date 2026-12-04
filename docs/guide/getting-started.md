@@ -1,6 +1,6 @@
 # Getting Started
 
-Curu-OS separates its React desktop runtime from self-contained **Scenario Packs**, so narrative designers and scenario developers can build stories without touching React or TypeScript code.
+DossierOS separates its React desktop runtime from self-contained **Scenario Packs**, so narrative designers and scenario developers can build stories without touching React or TypeScript code.
 
 ## Prerequisites
 
@@ -9,10 +9,10 @@ Curu-OS separates its React desktop runtime from self-contained **Scenario Packs
 
 ## Option A: Standalone Scenario Repository (Recommended)
 
-Keep `curu-os` clean as an engine dependency and store your story content (`scenarios/`), `package.json`, and `docker-compose.yml` in your own repository:
+Keep `dossier-os` clean as an engine dependency and store your story content (`scenarios/`), `package.json`, and `docker-compose.yml` in your own repository:
 
 ```bash
-npx github:q-marijn/curu-os#main init my-custom-scenario --id my_story --title "My Custom Story"
+npx github:marijnio/dossier-os#main init my-custom-scenario --id my_story --title "My Custom Story"
 cd my-custom-scenario
 npm install
 npm run dev
@@ -23,8 +23,8 @@ Your project layout stays pure content:
 ```text
 my-custom-scenario/
 ├── .agent/
-│   ├── rules/curu-scenario-constraints.md
-│   └── skills/curu-scenario-author/SKILL.md
+│   ├── rules/dossier-scenario-constraints.md
+│   └── skills/dossier-scenario-author/SKILL.md
 ├── docker-compose.yml
 ├── package.json
 └── scenarios/
@@ -47,18 +47,18 @@ npm run build        # Build a standalone static site into ./dist
 
 ## Option B: Developing Inside the Engine Repository
 
-If you cloned `curu-os` directly:
+If you cloned `dossier-os` directly:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Edit files under `public/scenarios/<id>/`, or point `CURU_SCENARIOS_DIR` at an external folder while developing side-by-side:
+Edit files under `public/scenarios/<id>/`, or point `DOSSIER_SCENARIOS_DIR` at an external folder while developing side-by-side:
 
 ```bash
-CURU_SCENARIOS_DIR=../my-scenario/scenarios npm run dev
-CURU_SCENARIOS_DIR=../my-scenario/scenarios npm run validate
+DOSSIER_SCENARIOS_DIR=../my-scenario/scenarios npm run dev
+DOSSIER_SCENARIOS_DIR=../my-scenario/scenarios npm run validate
 ```
 
 ## Director Inspector (`Ctrl/Cmd + Shift + D`)

@@ -64,7 +64,7 @@ export function Desktop() {
 
   // Sync browser tab title with scenario manifest / optional theme
   useEffect(() => {
-    const osName = manifest?.theme?.osName || 'Curu-OS';
+    const osName = manifest?.theme?.osName || 'DossierOS';
     document.title =
       manifest?.theme?.windowTitle ||
       (manifest?.title ? `${manifest.title} — ${osName}` : osName);
@@ -141,7 +141,7 @@ export function Desktop() {
         toggleNotifications(false);
       }}
       style={wallpaperStyle}
-      className="curu-wallpaper relative h-screen w-screen overflow-hidden"
+      className="dossier-wallpaper relative h-screen w-screen overflow-hidden"
     >
       {/* Desktop Shortcuts */}
       <div className="relative z-10 flex flex-col items-start gap-2 p-3">
@@ -281,7 +281,7 @@ export function Desktop() {
                 e.stopPropagation();
                 clickNotification(toast);
               }}
-              className="curu-toast-enter flex items-start justify-between gap-2.5 rounded-[2px] border border-[#3a3f4b] bg-[#1f2228] p-3 text-slate-100 shadow-xl transition-colors hover:border-[#4ca3dd] cursor-pointer"
+              className="dossier-toast-enter flex items-start justify-between gap-2.5 rounded-[2px] border border-[#3a3f4b] bg-[#1f2228] p-3 text-slate-100 shadow-xl transition-colors hover:border-[#4ca3dd] cursor-pointer"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] bg-[#2a2f3a]">
                 <AppIcon appId={toast.appId} className="h-4 w-4" />

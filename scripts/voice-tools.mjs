@@ -70,10 +70,10 @@ function parseVoiceArgs(argv) {
 }
 
 function printVoiceHelp() {
-  console.log(`curu-os voice — Convert, import, script, and audit scenario voice notes
+  console.log(`dossier-os voice — Convert, import, script, and audit scenario voice notes
 
 Usage:
-  curu-os voice <subcommand> [options]
+  dossier-os voice <subcommand> [options]
 
 Subcommands:
   import <file|dir>   Convert audio (e.g. Google AI Studio WAV) to 64 kbps 24 kHz mono MP3,
@@ -189,9 +189,9 @@ function assertFfmpegAvailable() {
     (ffprobeStatus.errorCode && ffprobeStatus.errorCode !== 'ENOENT' && ffprobeStatus.errorMessage);
 
   if (nonMissingErr) {
-    console.error(`[curu-os voice] Unable to execute ${missing}: ${nonMissingErr}`);
+    console.error(`[dossier-os voice] Unable to execute ${missing}: ${nonMissingErr}`);
   } else {
-    console.error(`[curu-os voice] Required tool(s) not found on PATH: ${missing}.`);
+    console.error(`[dossier-os voice] Required tool(s) not found on PATH: ${missing}.`);
     console.error('');
     console.error('Install FFmpeg to convert and probe audio files:');
     console.error('  macOS (Homebrew):  brew install ffmpeg');
@@ -774,7 +774,7 @@ function runVoiceImport(args, flags, scenariosDir) {
   } else {
     const inputArg = args[0];
     if (!inputArg) {
-      throw new Error('Missing input audio file or directory. Run "curu-os voice --help" for usage.');
+      throw new Error('Missing input audio file or directory. Run "dossier-os voice --help" for usage.');
     }
     const resolvedInput = path.resolve(process.cwd(), inputArg);
     if (!fs.existsSync(resolvedInput)) {
@@ -822,7 +822,7 @@ function runVoiceImport(args, flags, scenariosDir) {
     printImportResult(r, ctx.dryRun);
   }
   console.log(
-    `\n[curu-os voice] ${ctx.dryRun ? 'Previewed' : 'Imported'} ${results.length} clip(s). Run "npm run validate" to verify your scenario.`
+    `\n[dossier-os voice] ${ctx.dryRun ? 'Previewed' : 'Imported'} ${results.length} clip(s). Run "npm run validate" to verify your scenario.`
   );
 }
 
@@ -1090,7 +1090,7 @@ function runVoiceScript(flags, scenariosDir) {
     }
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, `${mdLines.join('\n')}\n`, 'utf8');
-    console.log(`\n[curu-os voice] Wrote Markdown recording script: ${outPath}`);
+    console.log(`\n[dossier-os voice] Wrote Markdown recording script: ${outPath}`);
   }
 
   if (typeof flags.manifest === 'string' && flags.manifest.trim()) {
@@ -1109,7 +1109,7 @@ function runVoiceScript(flags, scenariosDir) {
     });
     fs.mkdirSync(path.dirname(manifestOutPath), { recursive: true });
     writeJsonFile(manifestOutPath, items);
-    console.log(`[curu-os voice] Wrote starter batch manifest: ${manifestOutPath}`);
+    console.log(`[dossier-os voice] Wrote starter batch manifest: ${manifestOutPath}`);
   }
 }
 
@@ -1195,7 +1195,7 @@ function runVoiceCheck(flags, scenariosDir) {
       const ext = path.extname(file.fullPath).toLowerCase();
       if (ext === '.wav') {
         warnings.push(
-          `[${scenarioId}] Uncompressed WAV "${file.relPath}" — convert with "curu-os voice import" to save ~90% size.`
+          `[${scenarioId}] Uncompressed WAV "${file.relPath}" — convert with "dossier-os voice import" to save ~90% size.`
         );
       }
       const bytes = fs.statSync(file.fullPath).size;

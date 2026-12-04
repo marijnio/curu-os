@@ -1,18 +1,18 @@
 import { defineConfig } from 'vitepress';
 
 export default defineConfig({
-  base: '/curu-os/',
-  title: 'Curu-OS',
+  base: '/dossier-os/',
+  title: 'DossierOS',
   description:
     'A browser-based narrative simulation engine disguised as an everyday workplace desktop environment.',
   cleanUrls: true,
   ignoreDeadLinks: [/^\/demo(\/.*)?$/],
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/curu-os/favicon.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/dossier-os/favicon.svg' }],
   ],
   themeConfig: {
-    logo: '/curu-tan.png',
-    siteTitle: 'Curu-OS',
+    logo: '/dossie-tan.png',
+    siteTitle: 'DossierOS',
     search: {
       provider: 'local',
     },
@@ -68,15 +68,15 @@ export default defineConfig({
       ],
     },
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/q-marijn/curu-os' },
+      { icon: 'github', link: 'https://github.com/marijnio/dossier-os' },
     ],
     editLink: {
-      pattern: 'https://github.com/q-marijn/curu-os/edit/main/docs/:path',
+      pattern: 'https://github.com/marijnio/dossier-os/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
     footer: {
       message: 'Released under the MIT License.',
-      copyright: 'Curu-OS Narrative Simulation Engine',
+      copyright: 'DossierOS Narrative Simulation Engine',
     },
   },
 });

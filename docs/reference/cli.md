@@ -1,28 +1,28 @@
-# CLI Reference (`curu-os`)
+# CLI Reference (`dossier-os`)
 
-The `curu-os` CLI ships with the engine package and powers standalone scenario repositories as well as engine development.
+The `dossier-os` CLI ships with the engine package and powers standalone scenario repositories as well as engine development.
 
 ## Top-Level Commands
 
 ```text
-curu-os <command> [options]
+dossier-os <command> [options]
 ```
 
 | Command | Description |
 | :--- | :--- |
-| `curu-os dev` | Start local Vite dev server with live Ink compilation & hot reload |
-| `curu-os build` | Compile scenarios and build a standalone static bundle (`./dist`) |
-| `curu-os preview` | Preview the built static bundle locally |
-| `curu-os compile` | Compile `.ink` stories to `.json` in the scenarios directory |
-| `curu-os validate` | Validate `index.json`, `scenario.json` manifests, Ink scripts, and asset paths |
-| `curu-os i18n <subcommand>` | Extract `# ID:` keys, inspect translation status, and export/import `strings.json` |
-| `curu-os voice <subcommand>` | Export voice scripts, import/convert audio clips, and audit voice assets |
-| `curu-os init [dir]` | Scaffold a new standalone scenario repository |
-| `curu-os sync-skill` | Refresh Antigravity authoring skill & constraints rule from the installed engine |
+| `dossier-os dev` | Start local Vite dev server with live Ink compilation & hot reload |
+| `dossier-os build` | Compile scenarios and build a standalone static bundle (`./dist`) |
+| `dossier-os preview` | Preview the built static bundle locally |
+| `dossier-os compile` | Compile `.ink` stories to `.json` in the scenarios directory |
+| `dossier-os validate` | Validate `index.json`, `scenario.json` manifests, Ink scripts, and asset paths |
+| `dossier-os i18n <subcommand>` | Extract `# ID:` keys, inspect translation status, and export/import `strings.json` |
+| `dossier-os voice <subcommand>` | Export voice scripts, import/convert audio clips, and audit voice assets |
+| `dossier-os init [dir]` | Scaffold a new standalone scenario repository |
+| `dossier-os sync-skill` | Refresh Antigravity authoring skill & constraints rule from the installed engine |
 
 ### Common Options
 
-- `--scenarios <dir>` — Path to scenarios directory (defaults to `./scenarios` or `$CURU_SCENARIOS_DIR`)
+- `--scenarios <dir>` — Path to scenarios directory (defaults to `./scenarios` or `$DOSSIER_SCENARIOS_DIR`)
 - `--out <dir>` — Output directory for `build` / `preview` (default: `./dist`)
 - `--port <number>` — Server port (default: `5173` for `dev`, `4173` for `preview`)
 - `--host [addr]` — Bind host address (pass `--host` for `0.0.0.0`)
@@ -30,11 +30,11 @@ curu-os <command> [options]
 
 ---
 
-## `curu-os voice` Subcommands
+## `dossier-os voice` Subcommands
 
-### `curu-os voice import <file|dir>`
+### `dossier-os voice import <file|dir>`
 
-Converts `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.webm`, or `.aac` audio to Curu-OS's speech standard (**64 kbps, 24 kHz, mono MP3, `-16 LUFS`**), updates `scenario.json`, and optionally patches `story.ink`.
+Converts `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.webm`, or `.aac` audio to DossierOS's speech standard (**64 kbps, 24 kHz, mono MP3, `-16 LUFS`**), updates `scenario.json`, and optionally patches `story.ink`.
 
 | Flag | Description |
 | :--- | :--- |
@@ -53,7 +53,7 @@ Converts `.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.webm`, or `.aac` audio to Cu
 | `--overwrite` | Overwrite existing MP3 or replace an existing `# VOICE_LINE` / `# VOICE_NOTE` tag |
 | `--dry-run` | Preview planned changes without writing files |
 
-### `curu-os voice script`
+### `dossier-os voice script`
 
 Extracts voice cues (and optionally all chat lines) from `.ink` files:
 
@@ -63,9 +63,9 @@ Extracts voice cues (and optionally all chat lines) from `.ink` files:
 | `--locale <lang>` | Filter to one locale |
 | `--all-chat` | Include unvoiced `# CHANNEL: chat` dialogue lines |
 | `--out <file.md>` | Write a speaker-grouped Markdown recording script |
-| `--manifest <file.json>` | Write a starter JSON manifest for `curu-os voice import --from-manifest` |
+| `--manifest <file.json>` | Write a starter JSON manifest for `dossier-os voice import --from-manifest` |
 
-### `curu-os voice check`
+### `dossier-os voice check`
 
 Audits scenarios for missing audio files, uncompressed `.wav` files, oversized clips (`> 500 KB`), and duration mismatches (`> 2 s` drift vs `scenario.json`).
 
@@ -73,16 +73,16 @@ Audits scenarios for missing audio files, uncompressed `.wav` files, oversized c
 
 ---
 
-## `curu-os i18n` Subcommands
+## `dossier-os i18n` Subcommands
 
 Manage single-source-of-truth Ink translations (`story.ink` + `locales/<lang>/strings.json`):
 
 | Subcommand | Description |
 | :--- | :--- |
-| `curu-os i18n extract` | Inject `# ID:` tags into untagged `story.ink` lines/choices and sync `locales/<lang>/strings.json` |
-| `curu-os i18n status` | Report translation coverage, untagged lines, missing/orphaned keys, and `{var}` placeholder checks |
-| `curu-os i18n export --scenario <id> --locale <lang> --out <file.csv\|file.json>` | Export a bilingual translator sheet (`id`, `knot`, `kind`, `speaker`, `source`, `translation`) |
-| `curu-os i18n import <file.csv\|file.json> --scenario <id> --locale <lang>` | Import translated rows back into `locales/<lang>/strings.json` |
+| `dossier-os i18n extract` | Inject `# ID:` tags into untagged `story.ink` lines/choices and sync `locales/<lang>/strings.json` |
+| `dossier-os i18n status` | Report translation coverage, untagged lines, missing/orphaned keys, and `{var}` placeholder checks |
+| `dossier-os i18n export --scenario <id> --locale <lang> --out <file.csv\|file.json>` | Export a bilingual translator sheet (`id`, `knot`, `kind`, `speaker`, `source`, `translation`) |
+| `dossier-os i18n import <file.csv\|file.json> --scenario <id> --locale <lang>` | Import translated rows back into `locales/<lang>/strings.json` |
 
 ### `i18n extract` Flags
 

@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number.parseInt(process.env.PORT || '8080', 10);
 const STATIC_DIR = path.resolve(
-  process.env.CURU_STATIC_DIR || path.resolve(__dirname, '..', 'dist')
+  process.env.DOSSIER_STATIC_DIR || path.resolve(__dirname, '..', 'dist')
 );
 
 const MIME_TYPES = {
@@ -229,7 +229,7 @@ const server = http.createServer((req, res) => {
 const listenPort = Number.isNaN(PORT) ? 8080 : PORT;
 server.listen(listenPort, '0.0.0.0', () => {
   console.log(
-    `[curu-os] Listening on http://0.0.0.0:${listenPort} (static: ${STATIC_DIR}, auth: ${
+    `[dossier-os] Listening on http://0.0.0.0:${listenPort} (static: ${STATIC_DIR}, auth: ${
       auth.authEnabled ? 'enabled' : 'disabled'
     })`
   );

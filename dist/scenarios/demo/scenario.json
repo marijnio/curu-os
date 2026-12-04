@@ -17,8 +17,8 @@
     {
       "id": "system_guide",
       "name": "System Guide",
-      "role": "Curu-OS Onboarding Assistant",
-      "email": "guide@curu-os.local",
+      "role": "DossierOS Onboarding Assistant",
+      "email": "guide@dossier-os.local",
       "avatarColor": "#059669",
       "avatarInitials": "SG",
       "pinned": true,

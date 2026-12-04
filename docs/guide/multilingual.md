@@ -1,6 +1,6 @@
 # Multilingual Scenario Packs
 
-A single Curu-OS scenario folder can ship multiple languages from one entry in `scenarios/index.json` while keeping **one shared `story.ink` as the single source of truth** for game logic, variables, and stage-direction `# TAG`s.
+A single DossierOS scenario folder can ship multiple languages from one entry in `scenarios/index.json` while keeping **one shared `story.ink` as the single source of truth** for game logic, variables, and stage-direction `# TAG`s.
 
 ## Directory Layout
 
@@ -24,7 +24,7 @@ scenarios/<scenario_id>/
 
 ## How `# ID:` Translation Works
 
-Writers author normal, readable Ink in `defaultLocale` inside `story.ink` and tag lines with `# ID: <key>` (automatically inserted via `curu-os i18n extract`):
+Writers author normal, readable Ink in `defaultLocale` inside `story.ink` and tag lines with `# ID: <key>` (automatically inserted via `dossier-os i18n extract`):
 
 ```ink
 === intro ===
@@ -38,7 +38,7 @@ Good morning, {player_name}. Terminal 04B just finished syncing your desk worksp
 ```
 
 ::: warning Choice `# ID:` Placement
-On bracketed choices, `# ID: <key>` **must** go inside `[...]` (`+ [Choice text # ID: intro_c1]`). Placing it after `]` causes Ink to emit the tag after the choice is picked instead of attaching it to the choice label. `curu-os i18n extract` places it inside `[...]` automatically.
+On bracketed choices, `# ID: <key>` **must** go inside `[...]` (`+ [Choice text # ID: intro_c1]`). Placing it after `]` causes Ink to emit the tag after the choice is picked instead of attaching it to the choice label. `dossier-os i18n extract` places it inside `[...]` automatically.
 :::
 
 ### Translatable Tag Subkeys
@@ -56,22 +56,22 @@ When a beat with `# ID: <id>` also carries translatable `# TAG` directives, `loc
 | `# FILE_UNLOCK: <path> \| name: <label>` | `<id>.file_unlock.name` |
 | `# VOICE_NOTE` / `# VOICE_LINE` inline `transcript:` | `<id>.voice.transcript` *(prefer `locales/<lang>/scenario.json`)* |
 
-If a key is missing or `""` in `locales/<lang>/strings.json`, Curu-OS falls back seamlessly to the default-language text in `story.ink`.
+If a key is missing or `""` in `locales/<lang>/strings.json`, DossierOS falls back seamlessly to the default-language text in `story.ink`.
 
-## Translator Workflow (`curu-os i18n`)
+## Translator Workflow (`dossier-os i18n`)
 
 ```bash
 # 1. Auto-assign # ID: tags in story.ink and sync locales/<lang>/strings.json
-curu-os i18n extract --scenario demo
+dossier-os i18n extract --scenario demo
 
 # 2. Check translation coverage & placeholder parity
-curu-os i18n status --scenario demo
+dossier-os i18n status --scenario demo
 
 # 3. Export a bilingual CSV/JSON sheet for translators
-curu-os i18n export --scenario demo --locale nl --out translations-nl.csv
+dossier-os i18n export --scenario demo --locale nl --out translations-nl.csv
 
 # 4. Import completed translations back into locales/nl/strings.json
-curu-os i18n import translations-nl.csv --scenario demo --locale nl
+dossier-os i18n import translations-nl.csv --scenario demo --locale nl
 ```
 
 ## Overlay Merge Rules
@@ -92,11 +92,11 @@ curu-os i18n import translations-nl.csv --scenario demo --locale nl
 Record and import voice clips per locale using `--locale`:
 
 ```bash
-curu-os voice import ./raw-en/welcome.wav --scenario demo --locale en --name welcome_briefing
-curu-os voice import ./raw-nl/welcome.wav --scenario demo --locale nl --name welcome_briefing
+dossier-os voice import ./raw-en/welcome.wav --scenario demo --locale en --name welcome_briefing
+dossier-os voice import ./raw-nl/welcome.wav --scenario demo --locale nl --name welcome_briefing
 ```
 
-For language-neutral clips (like an alarm or static clip), pass `--shared` and reference `@shared/media/<clip>.mp3` in Ink. `curu-os voice script --locale nl --all-chat` automatically resolves localized lines from `locales/nl/strings.json`.
+For language-neutral clips (like an alarm or static clip), pass `--shared` and reference `@shared/media/<clip>.mp3` in Ink. `dossier-os voice script --locale nl --all-chat` automatically resolves localized lines from `locales/nl/strings.json`.
 
 ## Validation
 

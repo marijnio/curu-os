@@ -176,7 +176,7 @@ export const nlTranslations: UiTranslations = {
   },
   selector: {
     initializing: 'Werkomgeving initialiseren...',
-    workstationTitle: 'Curu-OS Werkstation',
+    workstationTitle: 'DossierOS Werkstation',
     accessRestricted: 'Toegang beperkt',
     enterPasswordPrompt:
       'Voer je toegangswachtwoord in om beschikbare scenario’s te ontgrendelen.',

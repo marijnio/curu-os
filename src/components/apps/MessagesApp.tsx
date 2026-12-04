@@ -244,7 +244,7 @@ export function MessagesApp() {
                 return (
                   <div
                     key={msg.id}
-                    className={`curu-msg-enter flex flex-col ${
+                    className={`dossier-msg-enter flex flex-col ${
                       isPlayer ? 'items-end' : 'items-start'
                     }`}
                   >

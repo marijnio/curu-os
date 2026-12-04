@@ -251,7 +251,7 @@ export function mergeScenarioManifest(
         id: ov.id,
         name: ov.name || ov.id,
         role: ov.role || '',
-        email: ov.email || `${ov.id}@curu-os.local`,
+        email: ov.email || `${ov.id}@dossier-os.local`,
         avatarColor: ov.avatarColor || '#0284c7',
         avatarInitials:
           ov.avatarInitials ||

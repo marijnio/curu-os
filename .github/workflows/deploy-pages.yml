@@ -43,7 +43,7 @@ jobs:
       - name: Compile Ink stories & build live demo
         run: |
           npm run compile:ink
-          npx vite build --base=/curu-os/demo/ --outDir=docs/.vitepress/dist/demo
+          npx vite build --base=/dossier-os/demo/ --outDir=docs/.vitepress/dist/demo
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -66,10 +66,10 @@ import {
   sanitizePlayerInput,
 } from '../engine/templateVars';
 
-const STORAGE_PREFIX = 'curu-os:v2:';
-const ACTIVE_SCENARIO_KEY = 'curu-os:v2:active-scenario';
-const CHECKPOINTS_PREFIX = 'curu-os:v2:checkpoints:';
-const APP_LOCALE_KEY = 'curu-os:v2:app-locale';
+const STORAGE_PREFIX = 'dossier-os:v2:';
+const ACTIVE_SCENARIO_KEY = 'dossier-os:v2:active-scenario';
+const CHECKPOINTS_PREFIX = 'dossier-os:v2:checkpoints:';
+const APP_LOCALE_KEY = 'dossier-os:v2:app-locale';
 
 function loadInitialAppLocale(): AppLocale {
   try {

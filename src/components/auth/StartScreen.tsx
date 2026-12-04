@@ -35,11 +35,11 @@ export function StartScreen() {
   const resumable = getResumableScenario(availableScenarios);
 
   useEffect(() => {
-    document.title = 'Curu-OS';
+    document.title = 'DossierOS';
   }, []);
 
   return (
-    <div className="curu-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900">
+    <div className="dossier-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900">
       <div className="relative w-full max-w-md overflow-hidden rounded-[3px] border border-[#2b3b55] bg-white text-slate-900 shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
         {/* Header */}
         <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-3.5">
@@ -48,7 +48,7 @@ export function StartScreen() {
               <Monitor className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-semibold text-slate-900">Curu-OS</h1>
+              <h1 className="text-sm font-semibold text-slate-900">DossierOS</h1>
               <p className="truncate text-[11px] text-slate-500">
                 {t.startScreen.subtitle}
               </p>

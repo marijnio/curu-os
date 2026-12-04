@@ -2,9 +2,9 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { curuScenariosPlugin } from './scripts/scenarios-plugin.mjs';
+import { dossierScenariosPlugin } from './scripts/scenarios-plugin.mjs';
 
-const externalScenariosEnv = process.env.CURU_SCENARIOS_DIR;
+const externalScenariosEnv = process.env.DOSSIER_SCENARIOS_DIR;
 const isExternal = Boolean(externalScenariosEnv);
 const scenariosDir = externalScenariosEnv
   ? path.resolve(externalScenariosEnv)
@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    curuScenariosPlugin({ scenariosDir, isExternal }),
+    dossierScenariosPlugin({ scenariosDir, isExternal }),
   ],
   build: {
     target: 'es2022',

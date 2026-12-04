@@ -60,7 +60,7 @@ export function ScenarioSetupScreen() {
 
   useEffect(() => {
     if (!variant) return;
-    const osName = variant.theme?.osName || 'Curu-OS';
+    const osName = variant.theme?.osName || 'DossierOS';
     document.title =
       variant.theme?.windowTitle ||
       (variant.title ? `${variant.title} — ${osName}` : osName);
@@ -111,7 +111,7 @@ export function ScenarioSetupScreen() {
   return (
     <div
       style={wallpaperStyle}
-      className="curu-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900"
+      className="dossier-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900"
     >
       <div className="relative w-full max-w-md overflow-hidden rounded-[3px] border border-[#2b3b55] bg-white text-slate-900 shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
         {/* Header */}
@@ -122,7 +122,7 @@ export function ScenarioSetupScreen() {
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold text-slate-900">
-                {variant.theme?.osName || 'Curu-OS'}
+                {variant.theme?.osName || 'DossierOS'}
               </h1>
               <p className="truncate text-[11px] text-slate-500">
                 {t.scenarioSetup.promptSubtitle}
@@ -155,7 +155,7 @@ export function ScenarioSetupScreen() {
 
           <div className="rounded-[3px] border border-slate-200 bg-[#f8f9fa] p-3.5 space-y-2">
             <label
-              htmlFor="curu-player-name"
+              htmlFor="dossier-player-name"
               className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-700"
             >
               <span className="flex items-center gap-1.5">
@@ -169,7 +169,7 @@ export function ScenarioSetupScreen() {
               )}
             </label>
             <input
-              id="curu-player-name"
+              id="dossier-player-name"
               type="text"
               autoFocus
               maxLength={60}

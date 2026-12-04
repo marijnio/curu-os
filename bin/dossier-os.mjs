@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { compileAllScenarios } from '../scripts/compile-ink.mjs';
 import { validateScenarios } from '../scripts/validate-scenarios.mjs';
-import { curuScenariosPlugin } from '../scripts/scenarios-plugin.mjs';
+import { dossierScenariosPlugin } from '../scripts/scenarios-plugin.mjs';
 import { runVoiceCommand } from '../scripts/voice-tools.mjs';
 import { runI18nCommand } from '../scripts/i18n-tools.mjs';
 
@@ -62,17 +62,17 @@ function resolveConsumerScenariosDir(flagValue) {
   if (typeof flagValue === 'string' && flagValue.trim()) {
     return path.resolve(process.cwd(), flagValue);
   }
-  if (process.env.CURU_SCENARIOS_DIR) {
-    return path.resolve(process.cwd(), process.env.CURU_SCENARIOS_DIR);
+  if (process.env.DOSSIER_SCENARIOS_DIR) {
+    return path.resolve(process.cwd(), process.env.DOSSIER_SCENARIOS_DIR);
   }
   return path.resolve(process.cwd(), 'scenarios');
 }
 
 function assertScenariosDirExists(scenariosDir) {
   if (!fs.existsSync(scenariosDir)) {
-    console.error(`[curu-os] Scenarios directory not found: ${scenariosDir}`);
+    console.error(`[dossier-os] Scenarios directory not found: ${scenariosDir}`);
     console.error(
-      `[curu-os] Run "curu-os init" to scaffold a scenario repo or pass "--scenarios <path>".`
+      `[dossier-os] Run "dossier-os init" to scaffold a scenario repo or pass "--scenarios <path>".`
     );
     process.exit(1);
   }
@@ -117,14 +117,14 @@ function buildScenarioConstraintsRule(engineVersion) {
 trigger: always_on
 ---
 
-# Curu-OS Scenario Repository Constraints (Engine v${engineVersion})
+# DossierOS Scenario Repository Constraints (Engine v${engineVersion})
 
-This repository contains **scenario content only** and runs on the external \`curu-os\` engine (\`v${engineVersion}\`).
+This repository contains **scenario content only** and runs on the external \`dossier-os\` engine (\`v${engineVersion}\`).
 
-- **No UI or engine code here:** Never create React components, CSS, Vite config changes, or modify files inside \`node_modules/curu-os/\`.
+- **No UI or engine code here:** Never create React components, CSS, Vite config changes, or modify files inside \`node_modules/dossier-os/\`.
 - **Author under \`scenarios/\` only:** Keep all narrative content inside \`scenarios/index.json\` and \`scenarios/<scenario_id>/\` (\`scenario.json\`, \`.ink\` scripts with optional \`INCLUDE\`, \`docs/*.md\`, \`media/*\`).
-- **Follow the authoring skill:** Read \`.agent/skills/curu-scenario-author/SKILL.md\` before authoring or editing scenarios, and use only the built-in desktop apps (\`Messages\`, \`Mail\`, \`File Explorer\`, \`Notes\`) and documented Ink \`# TAG\` directives.
-- **Respect engine boundaries:** Never invent unsupported \`# TAG\` directives or fake unsupported UI mechanics. If a requested feature is not supported by Curu-OS \`v${engineVersion}\`, clearly explain that it requires an engine update in the \`curu-os\` repository first.
+- **Follow the authoring skill:** Read \`.agent/skills/dossier-scenario-author/SKILL.md\` before authoring or editing scenarios, and use only the built-in desktop apps (\`Messages\`, \`Mail\`, \`File Explorer\`, \`Notes\`) and documented Ink \`# TAG\` directives.
+- **Respect engine boundaries:** Never invent unsupported \`# TAG\` directives or fake unsupported UI mechanics. If a requested feature is not supported by DossierOS \`v${engineVersion}\`, clearly explain that it requires an engine update in the \`dossier-os\` repository first.
 - **Always validate:** Run \`npm run validate\` after scenario edits to verify Ink compilation, \`scenario.json\` schemas, sender IDs, and asset paths.
 `;
 }
@@ -139,19 +139,19 @@ function syncAgentFiles(targetDir, { overwrite }) {
     ENGINE_ROOT,
     '.agent',
     'skills',
-    'curu-scenario-author',
+    'dossier-scenario-author',
     'SKILL.md'
   );
   if (fs.existsSync(skillSrc)) {
     writeTargetFile(
-      path.join(targetDir, '.agent', 'skills', 'curu-scenario-author', 'SKILL.md'),
+      path.join(targetDir, '.agent', 'skills', 'dossier-scenario-author', 'SKILL.md'),
       fs.readFileSync(skillSrc, 'utf8'),
       { overwrite, created, updated, skipped }
     );
   }
 
   writeTargetFile(
-    path.join(targetDir, '.agent', 'rules', 'curu-scenario-constraints.md'),
+    path.join(targetDir, '.agent', 'rules', 'dossier-scenario-constraints.md'),
     buildScenarioConstraintsRule(version),
     { overwrite, created, updated, skipped }
   );
@@ -160,10 +160,10 @@ function syncAgentFiles(targetDir, { overwrite }) {
 }
 
 function printHelp() {
-  console.log(`curu-os v${readEngineVersion()} — Curu-OS Narrative Engine CLI
+  console.log(`dossier-os v${readEngineVersion()} — DossierOS Narrative Engine CLI
 
 Usage:
-  curu-os <command> [options]
+  dossier-os <command> [options]
 
 Commands:
   dev         Start local Vite dev server with live Ink compilation & hot reload
@@ -177,14 +177,14 @@ Commands:
   sync-skill  Refresh Antigravity authoring skill & constraints rule from installed engine
 
 Options:
-  --scenarios <dir>   Path to scenarios directory (default: ./scenarios or $CURU_SCENARIOS_DIR)
+  --scenarios <dir>   Path to scenarios directory (default: ./scenarios or $DOSSIER_SCENARIOS_DIR)
   --out <dir>         Output directory for build/preview (default: ./dist)
   --port <number>     Server port (default: 5173 for dev, 4173 for preview)
   --host [addr]       Bind server host (pass --host for 0.0.0.0)
   --base <path>       Base public path for static build (default: /)
 
 Init Options:
-  curu-os init [dir] [--id <scenario_id>] [--title "<Title>"] [--engine <pkg-ref>]
+  dossier-os init [dir] [--id <scenario_id>] [--title "<Title>"] [--engine <pkg-ref>]
 `);
 }
 
@@ -199,11 +199,11 @@ async function runDev(flags) {
     configFile: false,
     root: ENGINE_ROOT,
     publicDir: false,
-    cacheDir: path.resolve(process.cwd(), 'node_modules/.vite-curu-os'),
+    cacheDir: path.resolve(process.cwd(), 'node_modules/.vite-dossier-os'),
     plugins: [
       react(),
       tailwindcss(),
-      curuScenariosPlugin({ scenariosDir, isExternal: true }),
+      dossierScenariosPlugin({ scenariosDir, isExternal: true }),
     ],
     server: {
       port: Number.isNaN(port) ? 5173 : port,
@@ -215,7 +215,7 @@ async function runDev(flags) {
   });
 
   await server.listen();
-  console.log(`[curu-os] Serving external scenarios from: ${scenariosDir}`);
+  console.log(`[dossier-os] Serving external scenarios from: ${scenariosDir}`);
   server.printUrls();
 }
 
@@ -234,11 +234,11 @@ async function runBuild(flags) {
     root: ENGINE_ROOT,
     base,
     publicDir: false,
-    cacheDir: path.resolve(process.cwd(), 'node_modules/.vite-curu-os'),
+    cacheDir: path.resolve(process.cwd(), 'node_modules/.vite-dossier-os'),
     plugins: [
       react(),
       tailwindcss(),
-      curuScenariosPlugin({ scenariosDir, isExternal: true }),
+      dossierScenariosPlugin({ scenariosDir, isExternal: true }),
     ],
     build: {
       target: 'es2022',
@@ -247,7 +247,7 @@ async function runBuild(flags) {
     },
   });
 
-  console.log(`[curu-os] Standalone bundle built at: ${outDir}`);
+  console.log(`[dossier-os] Standalone bundle built at: ${outDir}`);
 }
 
 async function runPreview(flags) {
@@ -256,7 +256,7 @@ async function runPreview(flags) {
     typeof flags.out === 'string' ? flags.out : 'dist'
   );
   if (!fs.existsSync(outDir)) {
-    console.error(`[curu-os] Build directory not found: ${outDir}. Run "curu-os build" first.`);
+    console.error(`[dossier-os] Build directory not found: ${outDir}. Run "dossier-os build" first.`);
     process.exit(1);
   }
 
@@ -282,15 +282,15 @@ function runCompile(flags) {
 
   const compiled = compileAllScenarios(scenariosDir);
   if (compiled.length === 0) {
-    console.log(`[curu-os] No .ink files found under ${scenariosDir}.`);
+    console.log(`[dossier-os] No .ink files found under ${scenariosDir}.`);
     return;
   }
   for (const item of compiled) {
     const relIn = path.relative(process.cwd(), item.inkPath);
     const relOut = path.relative(process.cwd(), item.outPath);
-    console.log(`[curu-os] compiled ${relIn} -> ${relOut}`);
+    console.log(`[dossier-os] compiled ${relIn} -> ${relOut}`);
     for (const warn of item.warnings) {
-      console.warn(`[curu-os] warning: ${warn}`);
+      console.warn(`[dossier-os] warning: ${warn}`);
     }
   }
 }
@@ -327,7 +327,7 @@ function runInit(args, flags) {
   const engineRef =
     typeof flags.engine === 'string' && flags.engine.trim()
       ? flags.engine.trim()
-      : 'github:q-marijn/curu-os#main';
+      : 'github:marijnio/dossier-os#main';
   const projectName = slugifyScenarioId(path.basename(targetDir)).replace(/_/g, '-');
 
   const created = [];
@@ -337,22 +337,22 @@ function runInit(args, flags) {
     path.join(targetDir, 'package.json'),
     `${JSON.stringify(
       {
-        name: projectName || 'curu-scenario-project',
+        name: projectName || 'dossier-scenario-project',
         private: true,
         version: '0.1.0',
         type: 'module',
         scripts: {
-          dev: 'curu-os dev',
-          validate: 'curu-os validate',
-          'compile:ink': 'curu-os compile',
-          i18n: 'curu-os i18n',
-          voice: 'curu-os voice',
-          build: 'curu-os build',
-          preview: 'curu-os preview',
-          'sync-skill': 'curu-os sync-skill',
+          dev: 'dossier-os dev',
+          validate: 'dossier-os validate',
+          'compile:ink': 'dossier-os compile',
+          i18n: 'dossier-os i18n',
+          voice: 'dossier-os voice',
+          build: 'dossier-os build',
+          preview: 'dossier-os preview',
+          'sync-skill': 'dossier-os sync-skill',
         },
         devDependencies: {
-          'curu-os': engineRef,
+          'dossier-os': engineRef,
         },
       },
       null,
@@ -365,16 +365,16 @@ function runInit(args, flags) {
   writeIfMissing(
     path.join(targetDir, 'docker-compose.yml'),
     `services:
-  curu-os:
-    image: ghcr.io/q-marijn/curu-os:latest
-    container_name: ${projectName || 'curu-os-scenario'}
+  dossier-os:
+    image: ghcr.io/marijnio/dossier-os:latest
+    container_name: ${projectName || 'dossier-os-scenario'}
     ports:
       - "8080:80"
-    # Optional: set CURU_PASSWORD to require login before accessing scenarios
+    # Optional: set DOSSIER_PASSWORD to require login before accessing scenarios
     # environment:
-    #   - CURU_PASSWORD=change-me
-    #   - CURU_SESSION_SECRET=replace-with-random-hex
-    #   - CURU_SESSION_TTL_HOURS=24
+    #   - DOSSIER_PASSWORD=change-me
+    #   - DOSSIER_SESSION_SECRET=replace-with-random-hex
+    #   - DOSSIER_SESSION_TTL_HOURS=24
     volumes:
       - ./scenarios:/usr/share/nginx/html/scenarios:ro
     restart: unless-stopped
@@ -410,12 +410,12 @@ scenarios/*/locales/*/story.json
         id: scenarioId,
         title: defaultTitle,
         subtitle: 'Day 1 · Custom Shift',
-        description: 'A custom narrative scenario powered by Curu-OS.',
+        description: 'A custom narrative scenario powered by DossierOS.',
         startTime: '09:00',
         dayLabel: 'Monday · Day 1',
         storyFile: 'story.ink',
         theme: {
-          osName: 'Curu-OS',
+          osName: 'DossierOS',
           osVersion: 'v0.7',
           wallpaperColor: '#1b2d6b',
         },
@@ -424,7 +424,7 @@ scenarios/*/locales/*/story.json
             id: 'system_guide',
             name: 'System Guide',
             role: 'Workspace Assistant',
-            email: 'guide@curu-os.local',
+            email: 'guide@dossier-os.local',
             avatarColor: '#059669',
             avatarInitials: 'SG',
             pinned: true,
@@ -483,7 +483,7 @@ Edit scenarios/${scenarioId}/story.ink to start building your story!
     path.join(targetDir, 'scenarios', scenarioId, 'docs', 'welcome.md'),
     `# ${defaultTitle}
 
-This scenario lives in its own repository and runs on the **Curu-OS** engine.
+This scenario lives in its own repository and runs on the **DossierOS** engine.
 
 - Edit \`scenarios/${scenarioId}/story.ink\` for dialogue and choices.
 - Edit \`scenarios/${scenarioId}/scenario.json\` for contacts, files, clock, and optional \`theme\` overrides.
@@ -497,7 +497,7 @@ This scenario lives in its own repository and runs on the **Curu-OS** engine.
     path.join(targetDir, 'README.md'),
     `# ${defaultTitle}
 
-A standalone scenario repository powered by [Curu-OS](https://github.com/q-marijn/curu-os).
+A standalone scenario repository powered by [DossierOS](https://github.com/marijnio/dossier-os).
 
 ## Local Authoring
 
@@ -518,12 +518,12 @@ npm run dev
 
 ## Pinning the Engine Version
 
-Update \`package.json\` and \`docker-compose.yml\` to pin a specific Curu-OS release tag (e.g. \`v0.2.0\`):
+Update \`package.json\` and \`docker-compose.yml\` to pin a specific DossierOS release tag (e.g. \`v0.2.0\`):
 
-- \`package.json\`: \`"curu-os": "github:q-marijn/curu-os#v0.2.0"\`
-- \`docker-compose.yml\`: \`image: ghcr.io/q-marijn/curu-os:0.2.0\`
+- \`package.json\`: \`"dossier-os": "github:marijnio/dossier-os#v0.2.0"\`
+- \`docker-compose.yml\`: \`image: ghcr.io/marijnio/dossier-os:0.2.0\`
 
-After upgrading the \`curu-os\` dependency, refresh Antigravity's authoring skill and workspace constraints rule:
+After upgrading the \`dossier-os\` dependency, refresh Antigravity's authoring skill and workspace constraints rule:
 
 \`\`\`bash
 npm install
@@ -544,7 +544,7 @@ npm run sync-skill
   created.push(...synced.created);
   skipped.push(...synced.skipped);
 
-  console.log(`[curu-os] Initialized scenario project in ${targetDir}`);
+  console.log(`[dossier-os] Initialized scenario project in ${targetDir}`);
   console.log(`  Created ${created.length} file(s)${skipped.length ? `, skipped ${skipped.length} existing file(s)` : ''}.`);
   console.log('\nNext steps:');
   if (targetDir !== process.cwd()) {
@@ -561,7 +561,7 @@ function runSyncSkill(args) {
   });
 
   console.log(
-    `[curu-os] Synced Antigravity skill and constraints rule for engine v${version} in ${targetDir}:`
+    `[dossier-os] Synced Antigravity skill and constraints rule for engine v${version} in ${targetDir}:`
   );
   for (const file of [...created, ...updated]) {
     console.log(`  - ${path.relative(targetDir, file)}`);
@@ -569,8 +569,8 @@ function runSyncSkill(args) {
 }
 
 function resolveDefaultScenariosDir() {
-  if (process.env.CURU_SCENARIOS_DIR) {
-    return path.resolve(process.cwd(), process.env.CURU_SCENARIOS_DIR);
+  if (process.env.DOSSIER_SCENARIOS_DIR) {
+    return path.resolve(process.cwd(), process.env.DOSSIER_SCENARIOS_DIR);
   }
   const consumerDir = path.resolve(process.cwd(), 'scenarios');
   if (fs.existsSync(consumerDir)) {
@@ -601,7 +601,7 @@ async function main() {
   const { command, args, flags } = parseCliArgs(rawArgv);
 
   if (flags.version && !command) {
-    console.log(`curu-os v${readEngineVersion()}`);
+    console.log(`dossier-os v${readEngineVersion()}`);
     return;
   }
 
@@ -633,13 +633,13 @@ async function main() {
       runSyncSkill(args);
       break;
     default:
-      console.error(`[curu-os] Unknown command: "${command}"`);
+      console.error(`[dossier-os] Unknown command: "${command}"`);
       printHelp();
       process.exit(1);
   }
 }
 
 main().catch((err) => {
-  console.error('[curu-os] Error:', err instanceof Error ? err.message : err);
+  console.error('[dossier-os] Error:', err instanceof Error ? err.message : err);
   process.exit(1);
 });

@@ -11,7 +11,7 @@ const REMARK_PLUGINS = [remarkGfm];
 
 const MARKDOWN_COMPONENTS: Components = {
   table: ({ node: _node, children, ...props }) => (
-    <div className="curu-markdown-table-wrap">
+    <div className="dossier-markdown-table-wrap">
       <table {...props}>{children}</table>
     </div>
   ),
@@ -81,7 +81,7 @@ export function MarkdownViewer({ path }: MarkdownViewerProps) {
   }
 
   return (
-    <div className="curu-markdown">
+    <div className="dossier-markdown">
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
         components={MARKDOWN_COMPONENTS}

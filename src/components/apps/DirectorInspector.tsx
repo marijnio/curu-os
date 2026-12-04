@@ -124,7 +124,7 @@ export function DirectorInspector() {
     downloadFile(
       json,
       'application/json',
-      `${scenarioId || 'curu-os'}-${scenarioLocale}-snapshot-${formatClock24(clockMinutes).replace(':', '')}.json`
+      `${scenarioId || 'dossier-os'}-${scenarioLocale}-snapshot-${formatClock24(clockMinutes).replace(':', '')}.json`
     );
   };
 
@@ -135,7 +135,7 @@ export function DirectorInspector() {
     playerVariables.player_name ||
     Object.values(playerVariables)[0] ||
     'participant';
-  const logFilenameBase = `${sanitizeFilenamePart(scenarioId || 'curu-os', 'scenario')}_${sanitizeFilenamePart(scenarioLocale, 'en')}_${sanitizeFilenamePart(rawPlayerName, 'participant')}_log`;
+  const logFilenameBase = `${sanitizeFilenamePart(scenarioId || 'dossier-os', 'scenario')}_${sanitizeFilenamePart(scenarioLocale, 'en')}_${sanitizeFilenamePart(rawPlayerName, 'participant')}_log`;
 
   const handleExportLogJson = () => {
     const payload = {

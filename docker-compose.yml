@@ -1,16 +1,16 @@
 services:
-  curu-os:
+  dossier-os:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: curu-os
+    container_name: dossier-os
     ports:
       - "8080:80"
-    # Optional: set CURU_PASSWORD to require login before accessing scenarios
+    # Optional: set DOSSIER_PASSWORD to require login before accessing scenarios
     # environment:
-    #   - CURU_PASSWORD=change-me
-    #   - CURU_SESSION_SECRET=replace-with-random-hex
-    #   - CURU_SESSION_TTL_HOURS=24
+    #   - DOSSIER_PASSWORD=change-me
+    #   - DOSSIER_SESSION_SECRET=replace-with-random-hex
+    #   - DOSSIER_SESSION_TTL_HOURS=24
     volumes:
       - ./scenarios:/usr/share/nginx/html/scenarios
     restart: unless-stopped

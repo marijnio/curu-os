@@ -67,7 +67,7 @@ I'll put you on the follow-up thread after standup. # ID: branch_formal_email_02
 # SENDER: system_guide
 # ADVANCE_TIME: 2
 By-the-book call. Your audit flag is logged, and Elena marked Vault 4 for physical inspection. # ID: branch_formal_chat_01
-That wraps up the Curu-OS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_formal_chat_02
+That wraps up the DossierOS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_formal_chat_02
 -> END
 
 === branch_quiet ===
@@ -82,7 +82,7 @@ Let me check with Facilities before we trigger a full floor audit — keep the e
 # SENDER: system_guide
 # ADVANCE_TIME: 2
 Measured approach. Elena appreciates the heads-up before escalating, though `TEMP-19` is still unaccounted for. # ID: branch_quiet_chat_01
-That wraps up the Curu-OS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_quiet_chat_02
+That wraps up the DossierOS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_quiet_chat_02
 -> END
 
 === branch_dismiss ===
@@ -96,5 +96,5 @@ Fair enough — I'll mark it as an unscheduled test swipe for the 9:30 summary. 
 # SENDER: system_guide
 # ADVANCE_TIME: 2
 Log cleared for now — though clearing a pool badge entry alongside a camera reboot might come back around later. # ID: branch_dismiss_chat_01
-That wraps up the Curu-OS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_dismiss_chat_02
+That wraps up the DossierOS demo shift — feel free to inspect any remaining files or reset the scenario from the Start Menu. # ID: branch_dismiss_chat_02
 -> END

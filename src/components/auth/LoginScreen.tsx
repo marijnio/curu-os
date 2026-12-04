@@ -63,7 +63,7 @@ export function LoginScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
-    document.title = 'Curu-OS';
+    document.title = 'DossierOS';
   }, []);
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="curu-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900">
+    <div className="dossier-wallpaper relative flex h-screen w-screen items-center justify-center overflow-auto p-4 text-slate-900">
       {appPhase === 'booting' && (
         <div className="flex items-center gap-3 rounded-[2px] border border-slate-300 bg-white px-5 py-3.5 text-sm text-slate-800 shadow-xl">
           <Loader2 className="h-4 w-4 animate-spin text-[#0067c0]" />
@@ -180,14 +180,14 @@ export function LoginScreen() {
 
             <div>
               <label
-                htmlFor="curu-password"
+                htmlFor="dossier-password"
                 className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-600"
               >
                 {t.selector.accessPassword}
               </label>
               <div className="relative flex items-center">
                 <input
-                  id="curu-password"
+                  id="dossier-password"
                   type={showPassword ? 'text' : 'password'}
                   autoFocus
                   autoComplete="current-password"
@@ -251,7 +251,7 @@ export function LoginScreen() {
                 <Monitor className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-sm font-semibold text-slate-900">Curu-OS</h1>
+                <h1 className="text-sm font-semibold text-slate-900">DossierOS</h1>
                 <p className="truncate text-[11px] text-slate-500">
                   {t.selector.selectScenarioPrompt}
                 </p>

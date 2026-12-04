@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-const COOKIE_NAME = 'curu_session';
+const COOKIE_NAME = 'dossier_session';
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
 const MAX_BODY_BYTES = 4096;
@@ -88,16 +88,16 @@ function readJsonBody(req) {
 }
 
 export function createAuthHandler(env = process.env) {
-  const password = (env.CURU_PASSWORD || '').trim();
+  const password = (env.DOSSIER_PASSWORD || '').trim();
   const authEnabled = password.length > 0;
   const sessionSecret =
-    (env.CURU_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+    (env.DOSSIER_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 
-  const parsedTtl = Number.parseFloat(env.CURU_SESSION_TTL_HOURS || '24');
+  const parsedTtl = Number.parseFloat(env.DOSSIER_SESSION_TTL_HOURS || '24');
   const ttlHours = Number.isFinite(parsedTtl) && parsedTtl > 0 ? parsedTtl : 24;
   const ttlSeconds = Math.max(60, Math.round(ttlHours * 3600));
 
-  const cookieSecureMode = (env.CURU_COOKIE_SECURE || 'auto').trim().toLowerCase();
+  const cookieSecureMode = (env.DOSSIER_COOKIE_SECURE || 'auto').trim().toLowerCase();
   const passwordDigest = authEnabled
     ? crypto.createHash('sha256').update(password, 'utf8').digest()
     : null;

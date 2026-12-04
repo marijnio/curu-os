@@ -82,7 +82,7 @@ function checkAssetPath({
     }
   } else if (path.extname(normalized).toLowerCase() === '.wav') {
     warnings.push(
-      `[${label}] Uncompressed WAV audio "${normalized}" referenced by ${sourceLabel} — run "curu-os voice import" to convert to compact MP3.`
+      `[${label}] Uncompressed WAV audio "${normalized}" referenced by ${sourceLabel} — run "dossier-os voice import" to convert to compact MP3.`
     );
   }
 }
@@ -969,7 +969,7 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
 
         if (untaggedCount > 0) {
           warnings.push(
-            `[${scenarioId}] Shared story has ${untaggedCount} untagged translatable line(s)/choice(s). Run "curu-os i18n extract --scenario ${scenarioId}" to assign # ID: tags.`
+            `[${scenarioId}] Shared story has ${untaggedCount} untagged translatable line(s)/choice(s). Run "dossier-os i18n extract --scenario ${scenarioId}" to assign # ID: tags.`
           );
         }
 
@@ -1003,7 +1003,7 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
 
           if (!loaded.exists) {
             warnings.push(
-              `[${scenarioId}:${loc}] Missing ${loaded.relPath} (all lines will fall back to ${defaultLocale}). Run "curu-os i18n extract --scenario ${scenarioId}".`
+              `[${scenarioId}:${loc}] Missing ${loaded.relPath} (all lines will fall back to ${defaultLocale}). Run "dossier-os i18n extract --scenario ${scenarioId}".`
             );
             continue;
           }

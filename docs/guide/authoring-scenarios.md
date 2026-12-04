@@ -1,6 +1,6 @@
 # Authoring Scenarios
 
-A Curu-OS scenario pack is a folder containing a `scenario.json` manifest, an Ink narrative script (`story.ink`), Markdown documents (`docs/`), and media assets (`media/`).
+A DossierOS scenario pack is a folder containing a `scenario.json` manifest, an Ink narrative script (`story.ink`), Markdown documents (`docs/`), and media assets (`media/`).
 
 ## Directory Layout
 
@@ -26,7 +26,7 @@ Register every scenario in `scenarios/index.json`:
 
 ## Pacing Multi-Channel Beats
 
-Curu-OS routes Ink lines onto desktop apps using `# TAG` stage directions. Always declare `# CHANNEL:` and `# SENDER:` at the start of a knot or when switching between **Messages** and **Mail**:
+DossierOS routes Ink lines onto desktop apps using `# TAG` stage directions. Always declare `# CHANNEL:` and `# SENDER:` at the start of a knot or when switching between **Messages** and **Mail**:
 
 ```ink
 === react_to_doc ===

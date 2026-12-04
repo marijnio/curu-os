@@ -175,7 +175,7 @@ export const enTranslations: UiTranslations = {
   },
   selector: {
     initializing: 'Initializing workspace...',
-    workstationTitle: 'Curu-OS Workstation',
+    workstationTitle: 'DossierOS Workstation',
     accessRestricted: 'Access Restricted',
     enterPasswordPrompt:
       'Enter your access password to unlock available scenarios.',

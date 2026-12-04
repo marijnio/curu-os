@@ -48,7 +48,7 @@ export function StartMenu() {
         <div className="flex items-center justify-between">
           <div className="min-w-0 pr-2">
             <div className="text-sm font-semibold text-white">
-              {manifest?.theme?.osName || 'Curu-OS'}
+              {manifest?.theme?.osName || 'DossierOS'}
             </div>
             <div className="truncate text-[11px] text-slate-400">
               {manifest?.subtitle || t.startMenu.defaultSubtitle}
