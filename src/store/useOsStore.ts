@@ -219,6 +219,8 @@ type DispatchBeat =
     path: string;
     folder?: FolderName;
     name?: string;
+    duration?: string;
+    transcript?: string;
     receivedVia?: { channel: Channel; senderId: string };
     notify?: boolean;
   }
@@ -972,6 +974,8 @@ export const useOsStore = create<OsState>((set, get) => {
     opts?: {
       folder?: FolderName;
       name?: string;
+      duration?: string;
+      transcript?: string;
       receivedVia?: { channel: Channel; senderId: string };
       notify?: boolean;
     }
@@ -990,10 +994,19 @@ export const useOsStore = create<OsState>((set, get) => {
     const clockStr = formatClock24(state.clockMinutes);
 
     if (existing) {
-      if (opts?.receivedVia && !existing.receivedVia) {
+      const nextReceivedVia = opts?.receivedVia && !existing.receivedVia ? opts.receivedVia : existing.receivedVia;
+      const nextDuration = existing.duration ?? opts?.duration;
+      const nextTranscript = existing.transcript ?? opts?.transcript;
+      if (
+        nextReceivedVia !== existing.receivedVia ||
+        nextDuration !== existing.duration ||
+        nextTranscript !== existing.transcript
+      ) {
         const updated: VirtualFile = {
           ...existing,
-          receivedVia: opts.receivedVia,
+          receivedVia: nextReceivedVia,
+          duration: nextDuration,
+          transcript: nextTranscript,
         };
         set((s) => ({
           files: s.files.map((f) => (f.id === normalized ? updated : f)),
@@ -1015,8 +1028,8 @@ export const useOsStore = create<OsState>((set, get) => {
       folder: opts?.folder ?? catalogEntry?.folder ?? inferred.folder,
       kind: catalogEntry?.kind ?? inferred.kind,
       sizeLabel: catalogEntry?.sizeLabel,
-      duration: catalogEntry?.duration,
-      transcript: catalogEntry?.transcript,
+      duration: catalogEntry?.duration ?? opts?.duration,
+      transcript: opts?.transcript ?? catalogEntry?.transcript,
       assetScope,
       unlockedAt: clockStr,
       opened: false,
@@ -1409,6 +1422,8 @@ export const useOsStore = create<OsState>((set, get) => {
             upsertFile(beat.path, {
               folder: beat.folder,
               name: beat.name,
+              duration: beat.duration,
+              transcript: beat.transcript,
               receivedVia: beat.receivedVia,
               notify: beat.notify,
             });
@@ -1733,10 +1748,30 @@ export const useOsStore = create<OsState>((set, get) => {
 
         if (parsed.voiceNote) {
           const vn = parsed.voiceNote;
+          const cleanCatalogPath = normalizeScenarioPath(
+            vn.path.startsWith('@shared/') ? vn.path.slice('@shared/'.length) : vn.path
+          );
+          const catalogEntry = get().manifest?.files.find(
+            (f) => normalizeScenarioPath(f.path) === cleanCatalogPath
+          );
+          const resolvedDuration = vn.duration ?? catalogEntry?.duration ?? '0:15';
+          const catalogTranscript = catalogEntry?.transcript
+            ? interpolateTemplate(catalogEntry.transcript, vars)
+            : undefined;
+          const tagTranscript = vn.transcript
+            ? interpolateTemplate(vn.transcript, vars)
+            : undefined;
+          const resolvedTranscript = vn.replaceLine
+            ? (tagTranscript ?? (line || catalogTranscript))
+            : (tagTranscript ?? catalogTranscript);
+          const bubbleText = vn.replaceLine ? '' : line;
+
           dispatchQueue.push({
             kind: 'unlock_file',
             path: vn.path,
             folder: 'Voice Notes',
+            duration: resolvedDuration,
+            transcript: resolvedTranscript,
             receivedVia: { channel: 'chat', senderId: currentSenderId },
           });
 
@@ -1748,13 +1783,13 @@ export const useOsStore = create<OsState>((set, get) => {
               contactId: currentSenderId,
               sender: 'contact',
               kind: 'voice_note',
-              text: line,
+              text: bubbleText,
               timestamp: '',
               attachmentPath: vn.path,
               voiceNote: {
                 path: vn.path,
-                duration: vn.duration,
-                transcript: vn.transcript ? interpolateTemplate(vn.transcript, vars) : vn.transcript,
+                duration: resolvedDuration,
+                transcript: resolvedTranscript,
               },
             },
           });

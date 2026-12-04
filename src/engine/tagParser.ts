@@ -3,8 +3,9 @@ import type { FileKind, FolderName } from '../types/scenario';
 
 export interface ParsedVoiceNoteTag {
   path: string;
-  duration: string;
+  duration?: string;
   transcript?: string;
+  replaceLine?: boolean;
 }
 
 export interface ParsedFileUnlockTag {
@@ -205,10 +206,11 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
         if (value) bundle.subject = value;
         break;
       }
+      case 'VOICE_LINE':
       case 'VOICE_NOTE': {
         const path = normalizeScenarioPath(value);
         if (!path) break;
-        let duration = '0:15';
+        let duration: string | undefined;
         let transcript: string | undefined;
 
         for (const extra of parts.slice(1)) {
@@ -220,7 +222,12 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
             transcript = kv.value;
           }
         }
-        bundle.voiceNote = { path, duration, transcript };
+        bundle.voiceNote = {
+          path,
+          duration,
+          transcript,
+          replaceLine: key === 'VOICE_LINE',
+        };
         break;
       }
       case 'ATTACHMENT': {

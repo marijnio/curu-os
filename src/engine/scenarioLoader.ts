@@ -44,6 +44,12 @@ export interface LoadedScenarioBundle {
   compilerWarnings: string[];
 }
 
+function getScenariosBaseUrl(): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalized = base.endsWith('/') ? base : `${base}/`;
+  return `${normalized}scenarios`;
+}
+
 function stripSharedPrefix(rawPath: string): { isShared: boolean; cleanPath: string } {
   const trimmed = rawPath.trim();
   if (trimmed.startsWith('@shared/')) {
@@ -63,12 +69,13 @@ export function resolveScenarioAssetUrl(
   relativePath: string,
   opts?: { locale?: ScenarioLocale; assetScope?: AssetScope }
 ): string {
+  const scenariosBase = getScenariosBaseUrl();
   const { isShared, cleanPath } = stripSharedPrefix(relativePath);
   if (!isShared && opts?.assetScope === 'locale' && opts.locale) {
     const loc = normalizeScenarioLocale(opts.locale);
-    return `/scenarios/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(loc)}/${cleanPath}`;
+    return `${scenariosBase}/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(loc)}/${cleanPath}`;
   }
-  return `/scenarios/${encodeURIComponent(scenarioId)}/${cleanPath}`;
+  return `${scenariosBase}/${encodeURIComponent(scenarioId)}/${cleanPath}`;
 }
 
 export function resolveManifestAssetUrl(
@@ -319,7 +326,8 @@ function toVariantSummary(manifest: ScenarioManifest): ScenarioVariantSummary {
 }
 
 export async function fetchScenarioIndex(): Promise<ScenarioSummary[]> {
-  const indexRes = await fetch('/scenarios/index.json', { cache: 'no-store' });
+  const scenariosBase = getScenariosBaseUrl();
+  const indexRes = await fetch(`${scenariosBase}/index.json`, { cache: 'no-store' });
   if (indexRes.status === 401) {
     throw new AuthRequiredError();
   }
@@ -332,7 +340,7 @@ export async function fetchScenarioIndex(): Promise<ScenarioSummary[]> {
     entries.map(async (entry): Promise<ScenarioSummary> => {
       try {
         const manifestRes = await fetch(
-          `/scenarios/${encodeURIComponent(entry.id)}/scenario.json`,
+          `${scenariosBase}/${encodeURIComponent(entry.id)}/scenario.json`,
           { cache: 'no-store' }
         );
         if (manifestRes.status === 401) {
@@ -365,7 +373,7 @@ export async function fetchScenarioIndex(): Promise<ScenarioSummary[]> {
             locales.map(async (loc): Promise<[ScenarioLocale, ScenarioVariantSummary]> => {
               try {
                 const overlayRes = await fetch(
-                  `/scenarios/${encodeURIComponent(entry.id)}/locales/${encodeURIComponent(loc)}/scenario.json`,
+                  `${scenariosBase}/${encodeURIComponent(entry.id)}/locales/${encodeURIComponent(loc)}/scenario.json`,
                   { cache: 'no-store' }
                 );
                 if (overlayRes.status === 401) {
@@ -594,7 +602,8 @@ export async function loadScenarioBundle(
   scenarioId: string,
   requestedLocale?: ScenarioLocale
 ): Promise<LoadedScenarioBundle> {
-  const manifestUrl = `/scenarios/${encodeURIComponent(scenarioId)}/scenario.json`;
+  const scenariosBase = getScenariosBaseUrl();
+  const manifestUrl = `${scenariosBase}/${encodeURIComponent(scenarioId)}/scenario.json`;
   const manifestRes = await fetch(manifestUrl, { cache: 'no-store' });
   if (manifestRes.status === 401) {
     throw new AuthRequiredError();
@@ -611,7 +620,7 @@ export async function loadScenarioBundle(
 
   if (isMultilingual) {
     const { targetLocale } = resolveTargetLocaleFromManifest(base, requestedLocale);
-    const overlayUrl = `/scenarios/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(targetLocale)}/scenario.json`;
+    const overlayUrl = `${scenariosBase}/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(targetLocale)}/scenario.json`;
     const overlayRes = await fetch(overlayUrl, { cache: 'no-store' });
     if (overlayRes.status === 401) {
       throw new AuthRequiredError();

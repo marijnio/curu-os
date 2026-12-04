@@ -8,6 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { compileAllScenarios } from '../scripts/compile-ink.mjs';
 import { validateScenarios } from '../scripts/validate-scenarios.mjs';
 import { curuScenariosPlugin } from '../scripts/scenarios-plugin.mjs';
+import { runVoiceCommand } from '../scripts/voice-tools.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -169,6 +170,7 @@ Commands:
   preview     Preview the built static bundle locally
   compile     Compile .ink stories to .json in the scenarios directory
   validate    Validate index.json, scenario.json manifests, Ink scripts, and assets
+  voice       Convert, import, script, and audit voice clips (import | script | check)
   init        Scaffold a new standalone scenario repository
   sync-skill  Refresh Antigravity authoring skill & constraints rule from installed engine
 
@@ -341,6 +343,7 @@ function runInit(args, flags) {
           dev: 'curu-os dev',
           validate: 'curu-os validate',
           'compile:ink': 'curu-os compile',
+          voice: 'curu-os voice',
           build: 'curu-os build',
           preview: 'curu-os preview',
           'sync-skill': 'curu-os sync-skill',
@@ -562,8 +565,31 @@ function runSyncSkill(args) {
   }
 }
 
+function resolveVoiceScenariosDir() {
+  if (process.env.CURU_SCENARIOS_DIR) {
+    return path.resolve(process.cwd(), process.env.CURU_SCENARIOS_DIR);
+  }
+  const consumerDir = path.resolve(process.cwd(), 'scenarios');
+  if (fs.existsSync(consumerDir)) {
+    return consumerDir;
+  }
+  const enginePublicDir = path.resolve(process.cwd(), 'public', 'scenarios');
+  if (fs.existsSync(enginePublicDir)) {
+    return enginePublicDir;
+  }
+  return consumerDir;
+}
+
 async function main() {
-  const { command, args, flags } = parseCliArgs(process.argv.slice(2));
+  const rawArgv = process.argv.slice(2);
+  if (rawArgv[0] === 'voice') {
+    runVoiceCommand(rawArgv.slice(1), {
+      defaultScenariosDir: resolveVoiceScenariosDir(),
+    });
+    return;
+  }
+
+  const { command, args, flags } = parseCliArgs(rawArgv);
 
   if (flags.version && !command) {
     console.log(`curu-os v${readEngineVersion()}`);

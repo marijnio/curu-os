@@ -112,7 +112,7 @@ Register every new scenario in `scenarios/index.json` (or `public/scenarios/inde
 - `contacts[].hiddenByDefault`: Set `true` to hide a contact in Messages until unlocked via `# CONTACT_UNLOCK: <id>` or an incoming message.
 - `files[].folder`: `"Documents" | "Images" | "Voice Notes" | "Downloads"`.
 - `files[].kind`: `"markdown" | "image" | "audio" | "text"`.
-- `files[].unlockedByDefault`: Set `true` for starting workspace files; otherwise leave `false` and unlock dynamically with `# ATTACHMENT`, `# VOICE_NOTE`, or `# FILE_UNLOCK`.
+- `files[].unlockedByDefault`: Set `true` for starting workspace files; otherwise leave `false` and unlock dynamically with `# ATTACHMENT`, `# VOICE_LINE`, `# VOICE_NOTE`, or `# FILE_UNLOCK`.
 - `initialNotes` (optional): Pre-populates the **Notes** app when starting a fresh scenario (falls back to a blank `"Shift Notes"` entry when omitted or empty):
   - `id` (optional): Stable note ID used by `# EVENT_HOOK: on_note_open:<id>` (auto-generated as `note_init_<n>` if omitted).
   - `title` & `content`: Strings supporting `{{template}}` variable interpolation.
@@ -129,7 +129,8 @@ Curu-OS interprets Ink `#` tags attached to story lines and choices as desktop O
 | `# CHANNEL: chat \| email` | Sets active delivery channel (`chat` or `email`) for this line and subsequent lines until changed. |
 | `# SENDER: <contact_id>` | Sets active contact ID for chat bubbles or email sender. |
 | `# SUBJECT: <text>` | Starts a new email when `# CHANNEL: email` is active. Subsequent email lines without `# SUBJECT:` append paragraphs to the same email. |
-| `# VOICE_NOTE: <path> \| duration: <mm:ss> \| transcript: <text>` | Sends a playable voice message bubble in Messages and registers the file in `Voice Notes` and `Downloads`. Escape `\|` inside `.ink` files (`\\|` in source) because `|` is an Ink delimiter. If the audio file is absent, Curu-OS plays a synthesized cadence fallback automatically. |
+| `# VOICE_LINE: <path> [\| duration: <mm:ss>] [\| transcript: <text>]` | **Replaces** the Ink line's text bubble with a playable voice message bubble in Messages and registers the file in `Voice Notes`. Uses the Ink line's text as the expandable transcript (unless overridden) and inherits `duration` from `scenario.json` when omitted. |
+| `# VOICE_NOTE: <path> [\| duration: <mm:ss>] [\| transcript: <text>]` | Sends a playable voice message bubble in Messages (keeping any line text above it as a caption) and registers the file in `Voice Notes` and `Downloads`. Inherits `duration` and `transcript` from `scenario.json` when omitted. Escape `\|` inside `.ink` files (`\\|` in source) because `|` is an Ink delimiter. If the audio file is absent, Curu-OS plays a synthesized cadence fallback automatically. |
 | `# ATTACHMENT: <path>` | Attaches a clickable file card to the current chat message or email and registers it in File Explorer (`Unified Media Routing`). |
 | `# FILE_UNLOCK: <path>` | Unlocks a file directly in File Explorer (optional `\| folder: Documents \| name: Custom.md`). |
 | `# NOTE_ADD: <title> \| content: <text>` | Appends a new note in **Notes** stamped with the current clock, shows a toast notification, and increments the Notes unread badge until opened. Supports optional `\| id: <note_id>`, `\\|` escaping in `.ink`, `\n` line breaks, and `{{template}}` vars. |
@@ -268,7 +269,31 @@ scenarios/<scenario_id>/
 
 ---
 
-## 6. Validation Workflow
+## 6. Voice Notes & Audio Import (`curu-os voice`)
+
+Curu-OS standardizes voice clips on **64 kbps, 24 kHz, mono MP3 (`-16 LUFS`)** so speech stays compact (~86 KB per 11 s) and plays across all browsers.
+
+1. **Export a recording script** from drafted chat lines (for Google AI Studio or voice actors):
+   ```bash
+   curu-os voice script --scenario <id> --all-chat --out voice-script.md --manifest voice-batch.json
+   ```
+2. **Convert & import audio** (`.wav`, `.m4a`, `.ogg`, `.flac`, `.mp3`; requires system `ffmpeg`):
+   ```bash
+   # Convert a single clip and replace a drafted Ink chat line with # VOICE_LINE:
+   curu-os voice import ./raw/welcome.wav --scenario <id> --name welcome_briefing --replace-line story.ink:12
+
+   # Or batch import a folder / manifest (--locale <lang> or --shared for multilingual packs)
+   curu-os voice import ./raw --scenario <id> --locale en --trim-silence
+   ```
+   - `voice import` writes `media/<slug>.mp3`, updates `scenario.json` (`duration`, `sizeLabel`, `transcript`), and—with `--replace-line`—appends `# VOICE_LINE: media/<slug>.mp3` onto the target line.
+3. **Audit voice assets** before validating:
+   ```bash
+   curu-os voice check
+   ```
+
+---
+
+## 7. Validation Workflow
 
 After editing or creating a scenario pack:
 1. Run `npm run validate` (or `curu-os validate`) to verify `index.json`, `scenario.json` schemas, Ink compilation, `# SENDER` IDs, asset paths, and cross-locale parity.

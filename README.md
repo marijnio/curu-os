@@ -10,12 +10,16 @@
 
 <p align="center">
   <a href="https://github.com/q-marijn/curu-os/releases"><img src="https://img.shields.io/badge/release-v0.7.0-0067c0" alt="Release v0.7.0" /></a>
+  <a href="https://q-marijn.github.io/curu-os/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-059669" alt="Documentation on GitHub Pages" /></a>
+  <a href="https://q-marijn.github.io/curu-os/demo/"><img src="https://img.shields.io/badge/demo-play%20online-0284c7" alt="Play Live Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="Node.js 20+" />
   <a href="https://github.com/q-marijn/curu-os/pkgs/container/curu-os"><img src="https://img.shields.io/badge/docker-ghcr.io-2496ed" alt="Docker Image on GHCR" /></a>
 </p>
 
 Stories unfold through diegetic workplace apps — **Messages**, **Mail**, **File Explorer**, and **Notes** — powered by **Ink (`inkjs`)**, **Markdown**, **images**, and **audio**.
+
+> **Documentation & Live Demo:** Read the full guides on **[Curu-OS Docs](https://q-marijn.github.io/curu-os/)** or try the **[Live Playable Demo](https://q-marijn.github.io/curu-os/demo/)** directly in your browser.
 
 ## Screenshots
 
@@ -58,8 +62,10 @@ Open the local URL printed by Vite to launch the built-in `demo` scenario:
 ```bash
 npm run compile:ink   # Compile public/scenarios/*/story.ink -> story.json
 npm run validate      # Validate manifests, Ink syntax, sender IDs, and asset paths
+npm run voice -- check # Audit voice notes, durations, and WAV/MP3 sizes
 npm run typecheck     # Run TypeScript type check
 npm run build         # Compile Ink stories + typecheck + production bundle
+npm run docs:dev      # Preview the VitePress documentation site locally
 ```
 
 ### Side-by-Side External Scenario Development
@@ -98,7 +104,7 @@ Take a look at the attached extract and let me know how you want to handle it.
     -> branch_quiet
 ```
 
-See [SKILL.md](.agent/skills/curu-scenario-author/SKILL.md) for the complete `scenario.json` schema, multi-file `INCLUDE` support, and full `# TAG` reference (`CHANNEL`, `SENDER`, `SUBJECT`, `VOICE_NOTE`, `ATTACHMENT`, `FILE_UNLOCK`, `NOTE_ADD`, `ADVANCE_TIME`, `SET_TIME`, `SET_DAY`, `CONTACT_UNLOCK`, `CONTACT_STATUS`, `EVENT_HOOK`, `INPUT`, `FLAG_EMAIL`, `TYPING_DELAY`, `DELAY`, `SILENT`).
+See [SKILL.md](.agent/skills/curu-scenario-author/SKILL.md) (or the [Voice Notes & Google AI Studio Guide](https://q-marijn.github.io/curu-os/guide/voice-notes)) for the complete `scenario.json` schema, multi-file `INCLUDE` support, `curu-os voice` audio import pipeline, and full `# TAG` reference (`CHANNEL`, `SENDER`, `SUBJECT`, `VOICE_LINE`, `VOICE_NOTE`, `ATTACHMENT`, `FILE_UNLOCK`, `NOTE_ADD`, `ADVANCE_TIME`, `SET_TIME`, `SET_DAY`, `CONTACT_UNLOCK`, `CONTACT_STATUS`, `EVENT_HOOK`, `INPUT`, `FLAG_EMAIL`, `TYPING_DELAY`, `DELAY`, `SILENT`).
 
 ---
 

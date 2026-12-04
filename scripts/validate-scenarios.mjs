@@ -74,6 +74,10 @@ function checkAssetPath({
     } else {
       errors.push(msg);
     }
+  } else if (path.extname(normalized).toLowerCase() === '.wav') {
+    warnings.push(
+      `[${label}] Uncompressed WAV audio "${normalized}" referenced by ${sourceLabel} — run "curu-os voice import" to convert to compact MP3.`
+    );
   }
 }
 
@@ -164,8 +168,8 @@ function scanInkTags(inkSource) {
         }
       } else if (key === 'ATTACHMENT' || key === 'FILE_UNLOCK') {
         assets.push({ path: value, kind: key, lineNum });
-      } else if (key === 'VOICE_NOTE') {
-        assets.push({ path: value, kind: 'VOICE_NOTE', lineNum, isAudio: true });
+      } else if (key === 'VOICE_NOTE' || key === 'VOICE_LINE') {
+        assets.push({ path: value, kind: key, lineNum, isAudio: true });
       } else if (key === 'NOTE_ADD') {
         for (const extra of pipeParts.slice(1)) {
           const extraColon = extra.indexOf(':');
