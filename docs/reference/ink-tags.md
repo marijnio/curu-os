@@ -31,4 +31,5 @@ Ink treats bare `|` as an inline alternation delimiter. Whenever a tag uses pipe
 | `# FLAG_EMAIL` | Marks the active email as flagged in Mail. |
 | `# TYPING_DELAY: <ms>` | Overrides typing indicator duration in ms for the current chat line. |
 | `# DELAY: <ms \| Ns>` | Pauses delivery for the specified duration (e.g. `4000` or `4s`) before applying the beat. Use `0` to skip default email arrival delay. |
+| `# ID: <key>` | Assigns a stable translation key for `locales/<lang>/strings.json` lookup in multilingual packs (place inside `[... # ID: <key>]` on bracketed choices). Auto-managed with `curu-os i18n extract`. |
 | `# SILENT` | Placed on an Ink choice to avoid echoing the choice text as an outgoing player chat bubble. |

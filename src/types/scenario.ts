@@ -70,6 +70,7 @@ export interface ScenarioLocaleOverlay {
   startTime?: string;
   dayLabel?: string;
   storyFile?: string;
+  stringsFile?: string | false;
   theme?: ScenarioTheme;
   playerPrompt?: PlayerPromptConfig;
   contacts?: ScenarioContactOverride[];
@@ -87,6 +88,8 @@ export interface ScenarioManifest {
   locales?: ScenarioLocale[];
   resolvedLocale?: ScenarioLocale;
   isMultilingualOverlay?: boolean;
+  storyScope?: AssetScope;
+  stringsFile?: string;
   startTime: string;
   dayLabel: string;
   storyFile: string;

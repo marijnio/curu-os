@@ -7,6 +7,12 @@ import {
   resolveScenarioEntrypoints,
   resolveScenariosDir,
 } from './compile-ink.mjs';
+import {
+  buildExpectedKeys,
+  extractPlaceholders,
+  loadLocaleStrings,
+  scanInkTranslatableEntries,
+} from './i18n-tools.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -87,6 +93,7 @@ function scanInkTags(inkSource) {
   const inputVars = [];
   const assets = [];
   const tagErrors = [];
+  const languageSensitiveHooks = [];
 
   const lines = inkSource.split(/\r?\n/);
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
@@ -97,12 +104,19 @@ function scanInkTags(inkSource) {
     // Strip inline // comments when not preceded by : (e.g. URLs)
     const cleanLine = rawLine.replace(/(^|\s)\/\/.*$/, '');
     const segments = cleanLine.split('#').slice(1);
+    const isChoiceLine = trimmed.startsWith('+') || trimmed.startsWith('*');
 
     for (let seg of segments) {
-      // On choice lines (`+ # CHANNEL: chat # SENDER: id [Choice text]`), strip choice bracket text
-      const bracketIdx = seg.indexOf('[');
-      if (bracketIdx !== -1 && (trimmed.startsWith('+') || trimmed.startsWith('*'))) {
-        seg = seg.slice(0, bracketIdx);
+      // On choice lines (`+ # CHANNEL: chat # SENDER: id [Choice text # ID: c1]`), strip bracket text & closing `]`
+      if (isChoiceLine) {
+        const bracketIdx = seg.indexOf('[');
+        if (bracketIdx !== -1) {
+          seg = seg.slice(0, bracketIdx);
+        }
+        const closeBracketIdx = seg.indexOf(']');
+        if (closeBracketIdx !== -1) {
+          seg = seg.slice(0, closeBracketIdx);
+        }
       }
 
       const normalizedTag = seg.replace(/\\\|/g, '|').trim();
@@ -221,6 +235,11 @@ function scanInkTags(inkSource) {
               lineNum,
               isAudio: true,
             });
+          } else if (
+            (eventKind === 'on_email_read' && /^subject:/i.test(target)) ||
+            (eventKind === 'on_note_open' && /^title:/i.test(target))
+          ) {
+            languageSensitiveHooks.push({ eventKind, target, lineNum });
           }
         }
       } else if (key === 'INPUT') {
@@ -281,13 +300,21 @@ function scanInkTags(inkSource) {
     }
   }
 
-  return { contactRefs, inputTargetRefs, inputVars, assets, tagErrors };
+  return {
+    contactRefs,
+    inputTargetRefs,
+    inputVars,
+    assets,
+    tagErrors,
+    languageSensitiveHooks,
+  };
 }
 
 function mergeManifestOverlay(base, overlay) {
   if (!overlay) {
     return {
       ...base,
+      storyScope: 'root',
       theme: base.theme ? { ...base.theme, wallpaperAssetScope: 'root' } : undefined,
       files: Array.isArray(base.files)
         ? base.files.map((f) => ({
@@ -300,6 +327,18 @@ function mergeManifestOverlay(base, overlay) {
   }
 
   const pickStr = (ov, fb) => (typeof ov === 'string' && ov.trim().length > 0 ? ov : fb);
+  const rawOverlayStory =
+    typeof overlay.storyFile === 'string' && overlay.storyFile.trim()
+      ? overlay.storyFile.trim()
+      : '';
+  const storyScope = rawOverlayStory
+    ? rawOverlayStory.startsWith('@shared/')
+      ? 'root'
+      : 'locale'
+    : 'root';
+  const resolvedStoryFile = rawOverlayStory
+    ? stripSharedPrefix(rawOverlayStory).cleanPath
+    : stripSharedPrefix(base.storyFile || 'story.ink').cleanPath;
 
   const mergedContacts = Array.isArray(base.contacts)
     ? base.contacts.map((c) => ({ ...c }))
@@ -360,7 +399,9 @@ function mergeManifestOverlay(base, overlay) {
     description: pickStr(overlay.description, base.description),
     startTime: pickStr(overlay.startTime, base.startTime),
     dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
-    storyFile: pickStr(overlay.storyFile, base.storyFile || 'story.ink'),
+    storyFile: resolvedStoryFile,
+    storyScope,
+    stringsFile: overlay.stringsFile,
     theme:
       base.theme || overlay.theme
         ? {
@@ -384,6 +425,7 @@ function validateResolvedVariant({
   manifest,
   scenarioDir,
   contentDir,
+  compiledCache,
   errors,
   warnings,
 }) {
@@ -550,29 +592,59 @@ function validateResolvedVariant({
     typeof manifest.storyFile === 'string' && manifest.storyFile.trim()
       ? manifest.storyFile
       : 'story.ink';
-  const entryInkPath = storyFileRef.toLowerCase().endsWith('.ink')
-    ? path.resolve(contentDir, storyFileRef)
-    : path.join(contentDir, 'story.ink');
+  const storyBaseCandidates =
+    manifest.storyScope === 'locale'
+      ? [contentDir]
+      : contentDir === scenarioDir
+        ? [scenarioDir]
+        : [scenarioDir, contentDir];
+
+  let storyBaseDir = storyBaseCandidates[0];
+  let entryInkPath = storyFileRef.toLowerCase().endsWith('.ink')
+    ? path.resolve(storyBaseDir, storyFileRef)
+    : path.join(storyBaseDir, 'story.ink');
+
+  if (storyBaseCandidates.length > 1) {
+    const rootInk = storyFileRef.toLowerCase().endsWith('.ink')
+      ? path.resolve(scenarioDir, storyFileRef)
+      : path.join(scenarioDir, 'story.ink');
+    const rootJson = path.resolve(scenarioDir, storyFileRef.replace(/\.ink$/i, '.json'));
+    if (!fs.existsSync(rootInk) && !fs.existsSync(rootJson)) {
+      storyBaseDir = contentDir;
+      entryInkPath = storyFileRef.toLowerCase().endsWith('.ink')
+        ? path.resolve(contentDir, storyFileRef)
+        : path.join(contentDir, 'story.ink');
+    }
+  }
+
+  const isSharedRootStory = contentDir !== scenarioDir && storyBaseDir === scenarioDir;
 
   if (!fs.existsSync(entryInkPath)) {
-    const jsonFallback = path.resolve(contentDir, storyFileRef.replace(/\.ink$/i, '.json'));
+    const jsonFallback = path.resolve(storyBaseDir, storyFileRef.replace(/\.ink$/i, '.json'));
     if (!fs.existsSync(jsonFallback)) {
       errors.push(`[${label}] No .ink entrypoint or precompiled .json story found.`);
     }
-  } else {
+  } else if (!compiledCache || !compiledCache.has(entryInkPath)) {
     try {
-      const result = compileInkFile(entryInkPath, contentDir);
+      const result = compileInkFile(entryInkPath, storyBaseDir);
+      compiledCache?.set(entryInkPath, true);
       for (const warn of result.warnings) {
         warnings.push(`[${label}] Ink warning (${path.basename(entryInkPath)}): ${warn}`);
       }
     } catch (err) {
+      compiledCache?.set(entryInkPath, false);
       errors.push(
         `[${label}] Ink compile error: ${err instanceof Error ? err.message : String(err)}`
       );
     }
   }
 
-  const inkFiles = collectInkFiles(contentDir);
+  const inkFiles = collectInkFiles(
+    storyBaseDir,
+    storyBaseDir,
+    {},
+    { excludeDirs: storyBaseDir === scenarioDir ? ['locales'] : [] }
+  );
   if (promptVarName && Object.keys(inkFiles).length > 0) {
     const varDeclRe = new RegExp(`^\\s*VAR\\s+${promptVarName}\\b`, 'm');
     const hasVarDecl = Object.values(inkFiles).some((src) => varDeclRe.test(src));
@@ -584,10 +656,23 @@ function validateResolvedVariant({
   }
 
   for (const [relInkPath, inkSource] of Object.entries(inkFiles)) {
-    const { contactRefs, inputTargetRefs, inputVars, assets, tagErrors } =
-      scanInkTags(inkSource);
+    const {
+      contactRefs,
+      inputTargetRefs,
+      inputVars,
+      assets,
+      tagErrors,
+      languageSensitiveHooks,
+    } = scanInkTags(inkSource);
     for (const err of tagErrors) {
       errors.push(`[${label}] ${relInkPath}:${err.lineNum} ${err.message}`);
+    }
+    if (isSharedRootStory) {
+      for (const hook of languageSensitiveHooks) {
+        warnings.push(
+          `[${label}] ${relInkPath}:${hook.lineNum} uses language-sensitive # EVENT_HOOK (${hook.eventKind}:${hook.target}) in a shared story — prefer sender:<id> or id:<note_id>.`
+        );
+      }
     }
     for (const ref of contactRefs) {
       if (!contactIds.has(ref.id)) {
@@ -634,6 +719,8 @@ function validateResolvedVariant({
     contactIds,
     nonAudioFilePaths,
     promptVarName,
+    isSharedRootStory,
+    storyBaseDir,
   };
 }
 
@@ -786,6 +873,8 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
         }
       }
 
+      const compiledCache = new Map();
+      const overlaysByLocale = new Map();
       const variantStats = new Map();
       for (const loc of normalizedLocales) {
         const localeDir = path.join(scenarioDir, 'locales', loc);
@@ -814,16 +903,138 @@ export function validateScenarios(scenariosDir = resolveScenariosDir()) {
           continue;
         }
 
+        if (
+          overlay.stringsFile !== undefined &&
+          overlay.stringsFile !== false &&
+          (typeof overlay.stringsFile !== 'string' || !overlay.stringsFile.trim())
+        ) {
+          errors.push(
+            `[${scenarioId}:${loc}] locales/${loc}/scenario.json "stringsFile" must be a non-empty string or false.`
+          );
+        }
+
+        overlaysByLocale.set(loc, overlay);
         const merged = mergeManifestOverlay(manifest, overlay);
         const stats = validateResolvedVariant({
           label: `${scenarioId}:${loc}`,
           manifest: merged,
           scenarioDir,
           contentDir: localeDir,
+          compiledCache,
           errors,
           warnings,
         });
         variantStats.set(loc, stats);
+      }
+
+      // Validate shared-story # ID: tags & locales/<lang>/strings.json catalogs
+      const usesSharedStory = Array.from(variantStats.values()).some(
+        (s) => s.isSharedRootStory
+      );
+      if (usesSharedStory) {
+        const rootInkFiles = collectInkFiles(
+          scenarioDir,
+          scenarioDir,
+          {},
+          { excludeDirs: ['locales'] }
+        );
+        const entries = scanInkTranslatableEntries(rootInkFiles);
+        const seenStringIds = new Map();
+        let untaggedCount = 0;
+
+        for (const entry of entries) {
+          if (entry.misplacedChoiceId) {
+            errors.push(
+              `[${scenarioId}] ${entry.file}:${entry.lineNum} places # ID: outside choice brackets "[...]". Move # ID: inside [Choice text # ID: <key>] so inkjs attaches it to choice.tags.`
+            );
+          }
+          if (!entry.id) {
+            untaggedCount += 1;
+            continue;
+          }
+          if (seenStringIds.has(entry.id)) {
+            const prev = seenStringIds.get(entry.id);
+            errors.push(
+              `[${scenarioId}] Duplicate # ID: "${entry.id}" at ${entry.file}:${entry.lineNum} (first defined at ${prev.file}:${prev.lineNum}).`
+            );
+          } else {
+            seenStringIds.set(entry.id, entry);
+          }
+          if (entry.hasInlineLogic) {
+            warnings.push(
+              `[${scenarioId}] ${entry.file}:${entry.lineNum} (# ID: ${entry.id}) contains inline Ink conditional/alternation syntax — split into conditional Ink lines so each variant translates cleanly.`
+            );
+          }
+        }
+
+        if (untaggedCount > 0) {
+          warnings.push(
+            `[${scenarioId}] Shared story has ${untaggedCount} untagged translatable line(s)/choice(s). Run "curu-os i18n extract --scenario ${scenarioId}" to assign # ID: tags.`
+          );
+        }
+
+        const expectedKeys = buildExpectedKeys(entries);
+        const expectedKeySet = new Set(expectedKeys.map((k) => k.key));
+
+        for (const loc of normalizedLocales) {
+          const stats = variantStats.get(loc);
+          if (!stats?.isSharedRootStory) continue;
+          const overlay = overlaysByLocale.get(loc);
+          if (overlay?.stringsFile === false) continue;
+
+          const isDefault = loc === defaultLocale;
+          const hasExplicitStrings =
+            typeof overlay?.stringsFile === 'string' && overlay.stringsFile.trim();
+          const loaded = loadLocaleStrings(scenarioDir, loc, overlay);
+
+          if (isDefault && !hasExplicitStrings && !loaded.exists) {
+            continue;
+          }
+
+          if (loaded.parseError) {
+            errors.push(`[${scenarioId}:${loc}] ${loaded.parseError}`);
+            continue;
+          }
+          if (loaded.nonStringKeys.length > 0) {
+            errors.push(
+              `[${scenarioId}:${loc}] ${loaded.relPath} has non-string value(s) for key(s): ${loaded.nonStringKeys.slice(0, 5).join(', ')}.`
+            );
+          }
+
+          if (!loaded.exists) {
+            warnings.push(
+              `[${scenarioId}:${loc}] Missing ${loaded.relPath} (all lines will fall back to ${defaultLocale}). Run "curu-os i18n extract --scenario ${scenarioId}".`
+            );
+            continue;
+          }
+
+          let missingCount = 0;
+          for (const item of expectedKeys) {
+            const val = loaded.strings[item.key];
+            if (typeof val !== 'string' || val.length === 0) {
+              missingCount += 1;
+            } else {
+              const trVars = extractPlaceholders(val);
+              if (JSON.stringify(trVars) !== JSON.stringify(item.placeholders)) {
+                warnings.push(
+                  `[${scenarioId}:${loc}] ${loaded.relPath} key "${item.key}" placeholder mismatch (expected {${item.placeholders.join(', ')}}, got {${trVars.join(', ')}}).`
+                );
+              }
+            }
+          }
+          if (missingCount > 0) {
+            warnings.push(
+              `[${scenarioId}:${loc}] ${loaded.relPath} has ${missingCount} missing or empty translation key(s).`
+            );
+          }
+
+          const orphaned = Object.keys(loaded.strings).filter((k) => !expectedKeySet.has(k));
+          if (orphaned.length > 0) {
+            warnings.push(
+              `[${scenarioId}:${loc}] ${loaded.relPath} has ${orphaned.length} orphaned key(s) not present in story.ink (${orphaned.slice(0, 3).join(', ')}).`
+            );
+          }
+        }
       }
 
       // Cross-locale parity warnings against defaultLocale

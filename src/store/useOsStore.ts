@@ -47,6 +47,13 @@ import {
 } from '../engine/scenarioLoader';
 import { playNotificationChime } from '../engine/soundEffects';
 import {
+  resolveLocalizedFileUnlockName,
+  resolveLocalizedLine,
+  resolveLocalizedNote,
+  resolveLocalizedTagValue,
+  type StoryStringCatalog,
+} from '../engine/storyStrings';
+import {
   formatClock24,
   inferFileMeta,
   normalizeScenarioPath,
@@ -175,6 +182,7 @@ export interface SavedScenarioMeta {
 }
 
 let storyInstance: Story | null = null;
+let storyStrings: StoryStringCatalog = {};
 let sessionToken = 0;
 let initStarted = false;
 let queueRunning = false;
@@ -1601,20 +1609,39 @@ export const useOsStore = create<OsState>((set, get) => {
       const rawLine = storyInstance.Continue() ?? '';
       const rawTags = storyInstance.currentTags ?? [];
       const vars = collectTemplateVars(get().playerVariables);
-      const line = interpolateTemplate(rawLine.trim(), vars);
       const parsed = parseInkTags(rawTags);
-      const interpolatedSubject = parsed.subject
-        ? interpolateTemplate(parsed.subject, vars)
-        : undefined;
-      const interpolatedDayLabel = parsed.setDayLabel
-        ? interpolateTemplate(parsed.setDayLabel, vars)
-        : undefined;
+      const line = resolveLocalizedLine(
+        rawLine.trim(),
+        parsed.stringId,
+        storyStrings,
+        vars
+      );
+      const interpolatedSubject = resolveLocalizedTagValue(
+        parsed.subject,
+        parsed.stringId,
+        'subject',
+        storyStrings,
+        vars
+      );
+      const interpolatedDayLabel = resolveLocalizedTagValue(
+        parsed.setDayLabel,
+        parsed.stringId,
+        'set_day',
+        storyStrings,
+        vars
+      );
 
       if (parsed.unknownTags.length > 0) {
         appendDebugLog('tag', `Unrecognized tags: ${parsed.unknownTags.join(', ')}`);
       }
       if (line || rawTags.length > 0) {
-        appendDebugLog('ink_line', line || '(tag-only beat)', { tags: rawTags });
+        appendDebugLog(
+          'ink_line',
+          line || '(tag-only beat)',
+          parsed.stringId
+            ? { stringId: parsed.stringId, tags: rawTags }
+            : { tags: rawTags }
+        );
       }
 
       if (parsed.channel) {
@@ -1713,25 +1740,38 @@ export const useOsStore = create<OsState>((set, get) => {
       }
 
       // Standalone file unlocks
-      for (const unlock of parsed.fileUnlocks) {
+      parsed.fileUnlocks.forEach((unlock, idx) => {
         dispatchQueue.push({
           kind: 'unlock_file',
           path: unlock.path,
           folder: unlock.folder,
-          name: unlock.name,
+          name: resolveLocalizedFileUnlockName(
+            unlock.name,
+            idx,
+            parsed.stringId,
+            storyStrings,
+            vars
+          ),
           notify: true,
         });
-      }
+      });
 
       // Dynamic notes
-      for (const noteAdd of parsed.noteAdds) {
+      parsed.noteAdds.forEach((noteAdd, idx) => {
+        const resolvedNote = resolveLocalizedNote(
+          noteAdd,
+          idx,
+          parsed.stringId,
+          storyStrings,
+          vars
+        );
         dispatchQueue.push({
           kind: 'add_note',
-          id: noteAdd.id,
-          title: interpolateTemplate(noteAdd.title, vars),
-          content: interpolateTemplate(noteAdd.content, vars),
+          id: resolvedNote.id,
+          title: resolvedNote.title,
+          content: resolvedNote.content,
         });
-      }
+      });
 
       if (currentChannel === 'chat') {
         lastEmailSenderId = null;
@@ -1758,9 +1798,13 @@ export const useOsStore = create<OsState>((set, get) => {
           const catalogTranscript = catalogEntry?.transcript
             ? interpolateTemplate(catalogEntry.transcript, vars)
             : undefined;
-          const tagTranscript = vn.transcript
-            ? interpolateTemplate(vn.transcript, vars)
-            : undefined;
+          const tagTranscript = resolveLocalizedTagValue(
+            vn.transcript,
+            parsed.stringId,
+            'voice.transcript',
+            storyStrings,
+            vars
+          );
           const resolvedTranscript = vn.replaceLine
             ? (tagTranscript ?? (line || catalogTranscript))
             : (tagTranscript ?? catalogTranscript);
@@ -1879,12 +1923,20 @@ export const useOsStore = create<OsState>((set, get) => {
       if (parsed.input) {
         const resolvedInput: PendingChatInput = {
           variableName: parsed.input.variableName,
-          placeholder: parsed.input.placeholder
-            ? interpolateTemplate(parsed.input.placeholder, vars)
-            : undefined,
-          buttonLabel: parsed.input.buttonLabel
-            ? interpolateTemplate(parsed.input.buttonLabel, vars)
-            : undefined,
+          placeholder: resolveLocalizedTagValue(
+            parsed.input.placeholder,
+            parsed.stringId,
+            'input.placeholder',
+            storyStrings,
+            vars
+          ),
+          buttonLabel: resolveLocalizedTagValue(
+            parsed.input.buttonLabel,
+            parsed.stringId,
+            'input.button',
+            storyStrings,
+            vars
+          ),
           targetContactId: parsed.input.targetContactId || currentSenderId,
           targetKnot: parsed.input.targetKnot,
         };
@@ -1940,7 +1992,12 @@ export const useOsStore = create<OsState>((set, get) => {
 
         return {
           index: c.index,
-          text: interpolateTemplate(c.text.trim(), latestVars),
+          text: resolveLocalizedLine(
+            c.text.trim(),
+            choiceTags.stringId,
+            storyStrings,
+            latestVars
+          ),
           channel,
           targetId,
           silent: choiceTags.silent,
@@ -2168,6 +2225,7 @@ export const useOsStore = create<OsState>((set, get) => {
       resetTransientQueues();
       pausedByContinueHook = false;
       storyInstance = null;
+      storyStrings = {};
 
       set({
         isAuthenticated: false,
@@ -2260,8 +2318,9 @@ export const useOsStore = create<OsState>((set, get) => {
       try {
         const requestedLocale = opts?.locale ?? get().appLocale;
         const bundle = await loadScenarioBundle(scenarioId, requestedLocale);
-        const { manifest, story, compiledFrom, compilerWarnings } = bundle;
+        const { manifest, story, compiledFrom, compilerWarnings, strings } = bundle;
         storyInstance = story;
+        storyStrings = strings;
 
         const resolvedId = manifest.id || scenarioId;
         const resolvedLocale = normalizeScenarioLocale(

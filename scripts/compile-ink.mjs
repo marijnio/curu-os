@@ -19,14 +19,21 @@ export function resolveScenariosDir(explicitDir) {
   return DEFAULT_SCENARIOS_DIR;
 }
 
-export function collectInkFiles(dir, baseDir = dir, acc = {}) {
+export function collectInkFiles(dir, baseDir = dir, acc = {}, opts = {}) {
   if (!fs.existsSync(dir)) return acc;
+  const excludeDirs =
+    opts.excludeDirs instanceof Set
+      ? opts.excludeDirs
+      : new Set(Array.isArray(opts.excludeDirs) ? opts.excludeDirs : []);
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    if (entry.isDirectory() && dir === baseDir && excludeDirs.has(entry.name)) {
+      continue;
+    }
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      collectInkFiles(fullPath, baseDir, acc);
+      collectInkFiles(fullPath, baseDir, acc, opts);
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.ink')) {
       const relPosix = path.relative(baseDir, fullPath).replace(/\\/g, '/');
       acc[relPosix] = fs.readFileSync(fullPath, 'utf8');
@@ -48,43 +55,88 @@ export function resolveScenarioEntrypoints(scenarioDir) {
 
   if (Array.isArray(manifest?.locales) && manifest.locales.length > 0) {
     const entrypoints = [];
-    const seen = new Set();
+    const seenLocales = new Set();
+    const seenInkPaths = new Set();
+    const baseStoryFile =
+      typeof manifest.storyFile === 'string' && manifest.storyFile.trim()
+        ? manifest.storyFile.trim().replace(/^@shared\//, '')
+        : 'story.ink';
+
     for (const rawLocale of manifest.locales) {
       if (typeof rawLocale !== 'string' || !rawLocale.trim()) continue;
       const locale = rawLocale.trim().toLowerCase().replace(/_/g, '-');
-      if (seen.has(locale)) continue;
-      seen.add(locale);
+      if (seenLocales.has(locale)) continue;
+      seenLocales.add(locale);
 
       const localeDir = path.join(scenarioDir, 'locales', locale);
-      if (!fs.existsSync(localeDir)) continue;
-
-      let storyFile =
-        typeof manifest.storyFile === 'string' && manifest.storyFile.trim()
-          ? manifest.storyFile
-          : 'story.ink';
+      let rawOverlayStory = '';
       const localeManifestPath = path.join(localeDir, 'scenario.json');
       if (fs.existsSync(localeManifestPath)) {
         try {
           const overlay = JSON.parse(fs.readFileSync(localeManifestPath, 'utf8'));
           if (typeof overlay?.storyFile === 'string' && overlay.storyFile.trim()) {
-            storyFile = overlay.storyFile;
+            rawOverlayStory = overlay.storyFile.trim();
           }
         } catch {
           // validate-scenarios will report invalid JSON
         }
       }
 
-      if (storyFile.toLowerCase().endsWith('.ink')) {
-        const target = path.resolve(localeDir, storyFile);
-        if (fs.existsSync(target)) {
-          entrypoints.push({ inkPath: target, baseDir: localeDir, locale });
+      if (rawOverlayStory && !rawOverlayStory.startsWith('@shared/')) {
+        if (fs.existsSync(localeDir) && rawOverlayStory.toLowerCase().endsWith('.ink')) {
+          const target = path.resolve(localeDir, rawOverlayStory);
+          if (fs.existsSync(target) && !seenInkPaths.has(target)) {
+            seenInkPaths.add(target);
+            entrypoints.push({
+              inkPath: target,
+              baseDir: localeDir,
+              locale,
+              isShared: false,
+            });
+          }
+        }
+        continue;
+      }
+
+      const sharedRel = rawOverlayStory.startsWith('@shared/')
+        ? rawOverlayStory.slice('@shared/'.length)
+        : baseStoryFile;
+      if (sharedRel.toLowerCase().endsWith('.ink')) {
+        const rootTarget = path.resolve(scenarioDir, sharedRel);
+        if (fs.existsSync(rootTarget)) {
+          if (!seenInkPaths.has(rootTarget)) {
+            seenInkPaths.add(rootTarget);
+            entrypoints.push({
+              inkPath: rootTarget,
+              baseDir: scenarioDir,
+              locale: null,
+              isShared: true,
+            });
+          }
           continue;
         }
       }
 
-      const defaultLocaleStory = path.join(localeDir, 'story.ink');
-      if (fs.existsSync(defaultLocaleStory)) {
-        entrypoints.push({ inkPath: defaultLocaleStory, baseDir: localeDir, locale });
+      if (fs.existsSync(localeDir)) {
+        const fallbackCandidates = [
+          sharedRel.toLowerCase().endsWith('.ink') ? path.resolve(localeDir, sharedRel) : null,
+          path.join(localeDir, 'story.ink'),
+        ].filter(Boolean);
+
+        for (const candidate of fallbackCandidates) {
+          if (fs.existsSync(candidate)) {
+            if (!seenInkPaths.has(candidate)) {
+              seenInkPaths.add(candidate);
+              entrypoints.push({
+                inkPath: candidate,
+                baseDir: localeDir,
+                locale,
+                isShared: false,
+              });
+            }
+            break;
+          }
+        }
       }
     }
     return entrypoints;
@@ -127,12 +179,15 @@ export function resolveScenarioEntrypoints(scenarioDir) {
     }));
 }
 
-export function compileInkFile(inkPath, scenarioDir = path.dirname(inkPath)) {
+export function compileInkFile(inkPath, scenarioDir = path.dirname(inkPath), opts = {}) {
   const resolvedScenarioDir = path.resolve(scenarioDir);
   const resolvedInkPath = path.resolve(inkPath);
   const source = fs.readFileSync(resolvedInkPath, 'utf8');
   const filename = path.relative(resolvedScenarioDir, resolvedInkPath).replace(/\\/g, '/');
-  const fileMap = collectInkFiles(resolvedScenarioDir);
+  const localesDir = path.join(resolvedScenarioDir, 'locales');
+  const isInsideLocales = resolvedInkPath.startsWith(localesDir + path.sep);
+  const excludeDirs = opts.excludeDirs ?? (!isInsideLocales ? ['locales'] : []);
+  const fileMap = collectInkFiles(resolvedScenarioDir, resolvedScenarioDir, {}, { excludeDirs });
   fileMap[filename] = source;
 
   const errors = [];

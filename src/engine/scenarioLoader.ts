@@ -11,6 +11,7 @@ import type {
   ScenarioTheme,
 } from '../types/scenario';
 import { normalizeScenarioLocale } from './locales';
+import type { StoryStringCatalog } from './storyStrings';
 import { normalizeScenarioPath } from './tagParser';
 
 export class AuthRequiredError extends Error {
@@ -42,6 +43,7 @@ export interface LoadedScenarioBundle {
   story: Story;
   compiledFrom: 'ink' | 'json';
   compilerWarnings: string[];
+  strings: StoryStringCatalog;
 }
 
 function getScenariosBaseUrl(): string {
@@ -193,6 +195,7 @@ export function mergeScenarioManifest(
       locales: [normalizedTarget],
       resolvedLocale: normalizedTarget,
       isMultilingualOverlay: false,
+      storyScope: 'root',
       theme,
       files,
     };
@@ -200,6 +203,23 @@ export function mergeScenarioManifest(
 
   const pickStr = (ov?: string, fallback?: string) =>
     typeof ov === 'string' && ov.trim().length > 0 ? ov : fallback ?? '';
+
+  const rawOverlayStory =
+    typeof overlay.storyFile === 'string' && overlay.storyFile.trim()
+      ? overlay.storyFile.trim()
+      : '';
+  const storyScope: AssetScope = rawOverlayStory
+    ? rawOverlayStory.startsWith('@shared/')
+      ? 'root'
+      : 'locale'
+    : 'root';
+  const resolvedStoryFile = rawOverlayStory
+    ? stripSharedPrefix(rawOverlayStory).cleanPath
+    : stripSharedPrefix(base.storyFile || 'story.ink').cleanPath;
+  const resolvedStringsFile =
+    typeof overlay.stringsFile === 'string' && overlay.stringsFile.trim()
+      ? normalizeScenarioPath(overlay.stringsFile)
+      : undefined;
 
   const theme: ScenarioTheme | undefined =
     base.theme || overlay.theme
@@ -298,7 +318,9 @@ export function mergeScenarioManifest(
     description: pickStr(overlay.description, base.description),
     startTime: pickStr(overlay.startTime, base.startTime),
     dayLabel: pickStr(overlay.dayLabel, base.dayLabel),
-    storyFile: pickStr(overlay.storyFile, base.storyFile || 'story.ink'),
+    storyFile: resolvedStoryFile,
+    storyScope,
+    stringsFile: resolvedStringsFile,
     locale: normalizedTarget,
     defaultLocale,
     locales: uniqueLocales,
@@ -598,6 +620,78 @@ function compileInkSourceInBrowser(
   return { story, warnings: allWarnings };
 }
 
+async function fetchStoryStrings(
+  scenarioId: string,
+  locale: ScenarioLocale,
+  stringsRelPath: string
+): Promise<StoryStringCatalog> {
+  const url = resolveScenarioAssetUrl(scenarioId, stringsRelPath, {
+    locale,
+    assetScope: 'locale',
+  });
+  const res = await fetch(url, { cache: 'no-store' });
+  if (res.status === 401) {
+    throw new AuthRequiredError();
+  }
+  if (!res.ok) {
+    return {};
+  }
+  const raw = (await res.json()) as unknown;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const catalog: StoryStringCatalog = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof val === 'string') {
+      catalog[key] = val;
+    }
+  }
+  return catalog;
+}
+
+async function loadStoryAtPath(
+  scenarioId: string,
+  storyFileRel: string
+): Promise<{
+  story: Story;
+  compiledFrom: 'ink' | 'json';
+  compilerWarnings: string[];
+} | null> {
+  if (storyFileRel.toLowerCase().endsWith('.ink')) {
+    const tree = await fetchInkTree(scenarioId, storyFileRel);
+    if (tree) {
+      const { story, warnings } = compileInkSourceInBrowser(
+        tree.entrySource,
+        tree.entryKey,
+        tree.fileMap
+      );
+      return {
+        story,
+        compiledFrom: 'ink',
+        compilerWarnings: warnings,
+      };
+    }
+  }
+
+  const jsonRelative = storyFileRel.replace(/\.ink$/i, '.json');
+  const jsonUrl = resolveScenarioAssetUrl(scenarioId, jsonRelative);
+  const jsonRes = await fetch(jsonUrl, { cache: 'no-store' });
+  if (jsonRes.status === 401) {
+    throw new AuthRequiredError();
+  }
+  if (!jsonRes.ok) {
+    return null;
+  }
+
+  const jsonText = await jsonRes.text();
+  const story = new Story(jsonText);
+  return {
+    story,
+    compiledFrom: 'json',
+    compilerWarnings: [],
+  };
+}
+
 export async function loadScenarioBundle(
   scenarioId: string,
   requestedLocale?: ScenarioLocale
@@ -616,10 +710,18 @@ export async function loadScenarioBundle(
   const isMultilingual = Array.isArray(base.locales) && base.locales.length > 0;
 
   let manifest: ScenarioManifest;
-  let storyRelPrefix = '';
+  let strings: StoryStringCatalog = {};
+  let loadedStory: {
+    story: Story;
+    compiledFrom: 'ink' | 'json';
+    compilerWarnings: string[];
+  } | null = null;
 
   if (isMultilingual) {
-    const { targetLocale } = resolveTargetLocaleFromManifest(base, requestedLocale);
+    const { defaultLocale, targetLocale } = resolveTargetLocaleFromManifest(
+      base,
+      requestedLocale
+    );
     const overlayUrl = `${scenariosBase}/${encodeURIComponent(scenarioId)}/locales/${encodeURIComponent(targetLocale)}/scenario.json`;
     const overlayRes = await fetch(overlayUrl, { cache: 'no-store' });
     if (overlayRes.status === 401) {
@@ -632,50 +734,63 @@ export async function loadScenarioBundle(
     }
     const overlay = (await overlayRes.json()) as ScenarioLocaleOverlay;
     manifest = mergeScenarioManifest(base, overlay, targetLocale);
-    storyRelPrefix = `locales/${targetLocale}/`;
+
+    const rootStoryRel = normalizeScenarioPath(manifest.storyFile || 'story.ink');
+    const localeStoryRel = `locales/${targetLocale}/${rootStoryRel}`;
+
+    if (manifest.storyScope === 'locale') {
+      loadedStory = await loadStoryAtPath(scenarioId, localeStoryRel);
+      if (!loadedStory) {
+        throw new Error(
+          `Neither ${localeStoryRel} nor ${localeStoryRel.replace(/\.ink$/i, '.json')} could be loaded for scenario "${scenarioId}"`
+        );
+      }
+    } else {
+      loadedStory = await loadStoryAtPath(scenarioId, rootStoryRel);
+      if (!loadedStory) {
+        loadedStory = await loadStoryAtPath(scenarioId, localeStoryRel);
+        if (loadedStory) {
+          manifest = { ...manifest, storyScope: 'locale' };
+        }
+      }
+      if (!loadedStory) {
+        throw new Error(
+          `Neither ${rootStoryRel} nor ${localeStoryRel} could be loaded for scenario "${scenarioId}"`
+        );
+      }
+    }
+
+    if (typeof overlay.stringsFile === 'string' && overlay.stringsFile.trim()) {
+      strings = await fetchStoryStrings(
+        scenarioId,
+        targetLocale,
+        normalizeScenarioPath(overlay.stringsFile)
+      );
+    } else if (
+      manifest.storyScope === 'root' &&
+      targetLocale !== defaultLocale &&
+      overlay.stringsFile !== false
+    ) {
+      strings = await fetchStoryStrings(scenarioId, targetLocale, 'strings.json');
+    }
   } else {
     const singleLocale = normalizeScenarioLocale(base.locale);
     manifest = mergeScenarioManifest(base, null, singleLocale);
-  }
-
-  const storyFile = `${storyRelPrefix}${normalizeScenarioPath(manifest.storyFile || 'story.ink')}`;
-
-  if (storyFile.toLowerCase().endsWith('.ink')) {
-    const tree = await fetchInkTree(scenarioId, storyFile);
-    if (tree) {
-      const { story, warnings } = compileInkSourceInBrowser(
-        tree.entrySource,
-        tree.entryKey,
-        tree.fileMap
+    const storyFile = normalizeScenarioPath(manifest.storyFile || 'story.ink');
+    loadedStory = await loadStoryAtPath(scenarioId, storyFile);
+    if (!loadedStory) {
+      const jsonRelative = storyFile.replace(/\.ink$/i, '.json');
+      throw new Error(
+        `Neither ${storyFile} nor ${jsonRelative} could be loaded for scenario "${scenarioId}"`
       );
-      return {
-        manifest,
-        story,
-        compiledFrom: 'ink',
-        compilerWarnings: warnings,
-      };
     }
   }
 
-  // Fallback to precompiled story.json
-  const jsonRelative = storyFile.replace(/\.ink$/i, '.json');
-  const jsonUrl = resolveScenarioAssetUrl(scenarioId, jsonRelative);
-  const jsonRes = await fetch(jsonUrl, { cache: 'no-store' });
-  if (jsonRes.status === 401) {
-    throw new AuthRequiredError();
-  }
-  if (!jsonRes.ok) {
-    throw new Error(
-      `Neither ${storyFile} nor ${jsonRelative} could be loaded for scenario "${scenarioId}"`
-    );
-  }
-
-  const jsonText = await jsonRes.text();
-  const story = new Story(jsonText);
   return {
     manifest,
-    story,
-    compiledFrom: 'json',
-    compilerWarnings: [],
+    story: loadedStory.story,
+    compiledFrom: loadedStory.compiledFrom,
+    compilerWarnings: loadedStory.compilerWarnings,
+    strings,
   };
 }

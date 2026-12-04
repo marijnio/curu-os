@@ -25,6 +25,7 @@
   "scripts": {
     "compile:ink": "node scripts/compile-ink.mjs",
     "validate": "node scripts/validate-scenarios.mjs",
+    "i18n": "node bin/curu-os.mjs i18n",
     "voice": "node bin/curu-os.mjs voice",
     "dev": "vite",
     "build": "npm run compile:ink && tsc -b && vite build",

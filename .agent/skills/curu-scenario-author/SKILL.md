@@ -147,6 +147,7 @@ Curu-OS interprets Ink `#` tags attached to story lines and choices as desktop O
 | `# FLAG_EMAIL` | Marks the active email as flagged in Mail. |
 | `# TYPING_DELAY: <ms>` | Overrides typing indicator duration in ms for the current chat line. |
 | `# DELAY: <ms \| Ns>` | Pauses delivery for the specified duration (milliseconds or seconds, e.g. `4000` or `4s`) before applying this line's email, chat, file, note, or time update. Use `0` to skip default email arrival delay. |
+| `# ID: <key>` | Marks a line, choice (inside `[... # ID: <key>]`), or tag-only beat with a stable translation key resolved against `locales/<lang>/strings.json` in multilingual packs. Auto-managed via `curu-os i18n extract`. |
 | `# SILENT` | Placed on an Ink choice to avoid echoing the choice text as an outgoing player chat bubble. |
 
 ### Multi-File Ink Scripts (`INCLUDE`)
@@ -235,37 +236,46 @@ Plain text without Markdown delimiters and line breaks render as-is, and Ink `{v
 
 ---
 
-## 5. Multilingual Scenario Packs (`locales/<lang>/`)
+## 5. Multilingual Scenario Packs (`story.ink` + `locales/<lang>/`)
 
-A scenario pack can offer multiple languages from a single folder under `scenarios/<scenario_id>/` and a single entry in `scenarios/index.json`, without duplicating shared media or configuration:
+A scenario pack can offer multiple languages from a single folder under `scenarios/<scenario_id>/` and a single entry in `scenarios/index.json`. **Game logic lives in one shared `story.ink` at the scenario root**, while translations live separately in `locales/<lang>/strings.json`:
 
 ```text
 scenarios/<scenario_id>/
-├── scenario.json               # Shared base config: id, defaultLocale, locales[], startTime, base contacts & shared files
+├── scenario.json               # Shared base config: id, defaultLocale, locales[], storyFile, startTime, base contacts & shared files
+├── story.ink                   # SINGLE source of truth for logic, tags, and default-language prose (compiled to story.json)
 ├── media/                      # Shared images/audio used across all languages
 └── locales/
     ├── en/
     │   ├── scenario.json       # English overlay (title, subtitle, description, dayLabel, localized docs/contacts)
-    │   ├── story.ink           # English Ink script (compiled to locales/en/story.json)
     │   ├── docs/               # English Markdown documents
     │   └── media/              # Optional English-only audio/images
     └── nl/
         ├── scenario.json       # Dutch overlay
-        ├── story.ink           # Dutch Ink script (compiled to locales/nl/story.json)
+        ├── strings.json        # Dutch translations keyed by # ID:
         └── docs/               # Dutch Markdown documents
 ```
 
 ### Root `scenario.json` + Overlay Merge Rules
 - Set `"locales": ["en", "nl"]` and `"defaultLocale": "en"` in the root `scenario.json`. Any valid BCP-47/ISO language tag is supported.
 - Each `locales/<lang>/scenario.json` is merged onto the root manifest:
-  - **Top-level metadata:** `title`, `subtitle`, `description`, `dayLabel`, `startTime`, `storyFile` (defaults to `"story.ink"` inside `locales/<lang>/`), `theme`, and `playerPrompt` shallow-merge over the root values.
+  - **Top-level metadata:** `title`, `subtitle`, `description`, `dayLabel`, `startTime`, `stringsFile` (defaults to `"strings.json"` for non-default locales), `storyFile` (omit to inherit root `story.ink`), `theme`, and `playerPrompt` shallow-merge over the root values.
   - **Contacts:** Merged by `id` (override localized `name`/`role` without repeating `email` or `avatarColor`, or add locale-specific contacts).
   - **Files & Asset Scoping:**
     - Files declared in root `scenario.json` resolve from `scenarios/<id>/...` (`root` scope).
     - A matching `path` in `locales/<lang>/scenario.json` updates display metadata (`name`, `transcript`, `sizeLabel`) while keeping `root` scope unless `"localAsset": true` is set.
     - New files declared only in `locales/<lang>/scenario.json` resolve from `scenarios/<id>/locales/<lang>/...` (`locale` scope), unless prefixed with `@shared/` (e.g. `@shared/media/photo.png`) which resolves from the scenario root.
+
+### Translation Workflow (`curu-os i18n`)
+1. Write all logic, `# TAG`s, and `defaultLocale` prose in `story.ink` (using `{var}` for Ink variables).
+2. Run `curu-os i18n extract` (or `npm run i18n -- extract`) to automatically inject `# ID: <key>` tags into untagged lines and choices (placed **inside** choice brackets `+ [Choice text # ID: intro_c1]`) and sync `locales/<lang>/strings.json`.
+   - Translatable tag payloads attach to derived subkeys: `<id>.subject`, `<id>.set_day`, `<id>.input.placeholder`, `<id>.input.button`, `<id>.note.title` / `<id>.note.content` (or `<id>.note.<note_id>.title`), `<id>.file_unlock.name`, and `<id>.voice.transcript`.
+   - Avoid inline Ink conditional/alternation syntax (`{cond: A | B}`) inside `# ID:` lines — split into conditional Ink lines so each variant translates cleanly.
+   - Prefer language-neutral hooks (`on_email_read:sender:<id>` and `on_note_open:id:<note_id>`) over `subject:`/`title:` matchers.
+3. Export/import translator sheets with `curu-os i18n export` / `import` (`.csv` or `.json`), and check coverage with `curu-os i18n status`.
+4. Legacy packs that set `"storyFile": "story.ink"` inside `locales/<lang>/scenario.json` with per-locale `.ink` files remain supported without warnings.
 - Saved progress and checkpoints are automatically scoped per `(scenarioId, locale)` so players can play different languages independently.
-- `npm run validate` validates every locale's merged manifest, Ink compilation, and asset paths, and emits parity warnings if a translation omits contacts or non-audio files present in `defaultLocale`.
+- `npm run validate` validates the shared Ink script against every locale's merged manifest and asset paths, verifies `strings.json` completeness and `{var}` placeholder parity, and emits parity warnings if a translation omits contacts or non-audio files present in `defaultLocale`.
 
 ---
 

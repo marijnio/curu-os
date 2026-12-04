@@ -41,6 +41,7 @@ export interface ParsedInputTag {
 }
 
 export interface ParsedTagBundle {
+  stringId?: string;
   channel?: Channel;
   sender?: string;
   subject?: string;
@@ -189,6 +190,10 @@ export function parseInkTags(rawTags: string[]): ParsedTagBundle {
     const { key, value } = primary;
 
     switch (key) {
+      case 'ID': {
+        if (value) bundle.stringId = value;
+        break;
+      }
       case 'CHANNEL': {
         const ch = value.toLowerCase();
         if (ch === 'chat' || ch === 'email') {

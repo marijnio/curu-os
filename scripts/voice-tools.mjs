@@ -6,6 +6,7 @@ import {
   resolveScenarioEntrypoints,
   resolveScenariosDir,
 } from './compile-ink.mjs';
+import { loadLocaleStrings } from './i18n-tools.mjs';
 
 const SUPPORTED_INPUT_EXTS = new Set([
   '.wav',
@@ -303,12 +304,16 @@ function resolveImportTargetScope(scenarioDir, baseManifest, { locale, shared })
       throw new Error(`Locale directory or scenario.json missing: ${localeDir}`);
     }
 
+    const overlay = readJsonFile(localeManifestPath);
+    const loadedStrings = loadLocaleStrings(scenarioDir, normLocale, overlay);
+
     return {
       isMultilingual: true,
       isShared: false,
       locale: normLocale,
       contentDir: localeDir,
       manifestPath: localeManifestPath,
+      strings: loadedStrings.strings,
     };
   }
 
@@ -338,8 +343,10 @@ function inkVarsToTemplateVars(text) {
 
 function patchInkLineWithVoiceLine({
   contentDir,
+  scenarioDir,
   replaceLineSpec,
   inkAssetPath,
+  strings,
   overwrite,
   dryRun,
 }) {
@@ -357,8 +364,16 @@ function patchInkLineWithVoiceLine({
     );
   }
 
-  const inkPath = path.resolve(contentDir, relInk);
-  if (!isInsideDir(inkPath, contentDir) || !fs.existsSync(inkPath)) {
+  let inkPath = path.resolve(contentDir, relInk);
+  let inkRootDir = contentDir;
+  if ((!isInsideDir(inkPath, contentDir) || !fs.existsSync(inkPath)) && scenarioDir) {
+    const rootCandidate = path.resolve(scenarioDir, relInk);
+    if (isInsideDir(rootCandidate, scenarioDir) && fs.existsSync(rootCandidate)) {
+      inkPath = rootCandidate;
+      inkRootDir = scenarioDir;
+    }
+  }
+  if (!isInsideDir(inkPath, inkRootDir) || !fs.existsSync(inkPath)) {
     throw new Error(`Ink file not found in target scope: ${relInk} (${inkPath})`);
   }
 
@@ -398,24 +413,41 @@ function patchInkLineWithVoiceLine({
     throw new Error(`${relInk}:${lineNum} contains no spoken dialogue text.`);
   }
 
-  const hasExistingVoiceTag = /#\s*VOICE_(?:LINE|NOTE)\s*:/i.test(originalLine);
-  if (hasExistingVoiceTag && !overwrite) {
+  const idMatch = /#\s*ID\s*:\s*([^#\r\n]+)/i.exec(withoutComment);
+  const stringId = idMatch ? idMatch[1].trim() : null;
+  const localizedLine =
+    stringId && strings && typeof strings[stringId] === 'string' && strings[stringId]
+      ? strings[stringId]
+      : null;
+
+  const existingVoiceMatch = /#\s*VOICE_(?:LINE|NOTE)\s*:\s*([^|#\r\n]+)/i.exec(originalLine);
+  const hasExistingVoiceTag = Boolean(existingVoiceMatch);
+  const sameAssetPath =
+    existingVoiceMatch &&
+    normalizeRelPath(existingVoiceMatch[1].trim()) === normalizeRelPath(inkAssetPath);
+
+  if (hasExistingVoiceTag && !overwrite && !sameAssetPath) {
     throw new Error(
       `${relInk}:${lineNum} already has a # VOICE_LINE / # VOICE_NOTE tag. Re-run with --overwrite to update it.`
     );
   }
 
   let updatedLine;
-  if (hasExistingVoiceTag) {
+  let didModifyInk = false;
+  if (sameAssetPath && !overwrite) {
+    updatedLine = originalLine;
+  } else if (hasExistingVoiceTag) {
     updatedLine = originalLine.replace(
       /(#\s*VOICE_(?:LINE|NOTE)\s*:\s*)([^|#\r\n]+?)(\s*(?:\\?\|.*|#.*)?)$/i,
       `$1${inkAssetPath}$3`
     );
+    didModifyInk = updatedLine !== originalLine;
   } else {
     updatedLine = `${originalLine.replace(/\s+$/, '')} # VOICE_LINE: ${inkAssetPath}`;
+    didModifyInk = true;
   }
 
-  if (!dryRun) {
+  if (!dryRun && didModifyInk) {
     lines[lineNum - 1] = updatedLine;
     fs.writeFileSync(inkPath, lines.join(lineEnding), 'utf8');
   }
@@ -424,8 +456,9 @@ function patchInkLineWithVoiceLine({
     inkPath,
     relInk,
     lineNum,
-    extractedTranscript: inkVarsToTemplateVars(spokenRaw),
+    extractedTranscript: inkVarsToTemplateVars(localizedLine || spokenRaw),
     updatedLine,
+    didModifyInk,
   };
 }
 
@@ -604,8 +637,10 @@ function importSingleClip(item, ctx) {
   if (item.replaceLine) {
     patchedInk = patchInkLineWithVoiceLine({
       contentDir: scope.contentDir,
+      scenarioDir: ctx.scenarioDir,
       replaceLineSpec: item.replaceLine,
       inkAssetPath,
+      strings: scope.strings,
       overwrite: ctx.overwrite,
       dryRun: ctx.dryRun,
     });
@@ -810,6 +845,8 @@ function extractCuesFromInkFiles({
   scenarioDir,
   contactsMap,
   includeAllChat,
+  strings,
+  manifestFiles,
 }) {
   const cues = [];
   const sortedRelFiles = Object.keys(fileMap).sort((a, b) => a.localeCompare(b));
@@ -837,6 +874,7 @@ function extractCuesFromInkFiles({
       const rawTags = segments.slice(1);
 
       let voiceTag = null;
+      let stringId = null;
       for (const seg of rawTags) {
         const norm = seg.replace(/\\\|/g, '|').trim();
         if (!norm) continue;
@@ -847,6 +885,7 @@ function extractCuesFromInkFiles({
         const key = primary.slice(0, colonIdx).trim().toUpperCase();
         const val = primary.slice(colonIdx + 1).trim();
 
+        if (key === 'ID' && val) stringId = val;
         if (key === 'CHANNEL' && val) currentChannel = val.toLowerCase();
         if (key === 'SENDER' && val) currentSender = val;
         if ((key === 'VOICE_LINE' || key === 'VOICE_NOTE') && val) {
@@ -868,6 +907,17 @@ function extractCuesFromInkFiles({
 
       const contact = contactsMap.get(currentSender);
       const speakerLabel = contact?.name ? `${contact.name} (${currentSender})` : currentSender;
+      const localizedSpoken =
+        stringId && strings && typeof strings[stringId] === 'string' && strings[stringId]
+          ? strings[stringId]
+          : null;
+      const localizedTagTranscript =
+        stringId &&
+        strings &&
+        typeof strings[`${stringId}.voice.transcript`] === 'string' &&
+        strings[`${stringId}.voice.transcript`]
+          ? strings[`${stringId}.voice.transcript`]
+          : null;
 
       if (voiceTag) {
         const isShared = voiceTag.rawPath.startsWith('@shared/');
@@ -876,11 +926,27 @@ function extractCuesFromInkFiles({
         );
         const resolvedAsset = path.resolve(isShared ? scenarioDir : contentDir, cleanAsset);
         const exists = fs.existsSync(resolvedAsset);
-        const lineTranscript =
-          voiceTag.transcript ||
+        const manifestMatch = Array.isArray(manifestFiles)
+          ? manifestFiles.find((f) => typeof f?.path === 'string' && normalizeRelPath(f.path) === cleanAsset)
+          : null;
+        const spokenCandidate =
+          localizedSpoken ||
           (spokenText && !/^(->|<-|\+|\*|~|VAR|LIST|CONST|INCLUDE)/.test(spokenText)
             ? spokenText
-            : '(no inline transcript)');
+            : null);
+
+        const lineTranscript =
+          voiceTag.kind === 'VOICE_LINE'
+            ? localizedTagTranscript ||
+              spokenCandidate ||
+              voiceTag.transcript ||
+              manifestMatch?.transcript ||
+              '(no inline transcript)'
+            : localizedTagTranscript ||
+              voiceTag.transcript ||
+              manifestMatch?.transcript ||
+              spokenCandidate ||
+              '(no inline transcript)';
 
         cues.push({
           type: voiceTag.kind,
@@ -908,7 +974,7 @@ function extractCuesFromInkFiles({
           speakerLabel,
           audioPath: null,
           status: 'TEXT_ONLY',
-          text: spokenText,
+          text: localizedSpoken || spokenText,
         });
       }
     }
@@ -936,11 +1002,17 @@ function runVoiceScript(flags, scenariosDir) {
       const localeDir = path.join(scenarioDir, 'locales', loc);
       const overlayPath = path.join(localeDir, 'scenario.json');
       const overlay = fs.existsSync(overlayPath) ? readJsonFile(overlayPath) : {};
+      const loadedStrings = loadLocaleStrings(scenarioDir, loc, overlay);
       scopes.push({
         label: `${scenarioId}:${loc}`,
         locale: loc,
         contentDir: localeDir,
         contactsMap: mergeContactsForScript(baseManifest, overlay),
+        strings: loadedStrings.strings,
+        manifestFiles: [
+          ...(Array.isArray(baseManifest.files) ? baseManifest.files : []),
+          ...(Array.isArray(overlay?.files) ? overlay.files : []),
+        ],
       });
     }
   } else {
@@ -949,18 +1021,26 @@ function runVoiceScript(flags, scenariosDir) {
       locale: null,
       contentDir: scenarioDir,
       contactsMap: mergeContactsForScript(baseManifest, null),
+      strings: {},
+      manifestFiles: Array.isArray(baseManifest.files) ? baseManifest.files : [],
     });
   }
 
   const allSections = [];
   for (const scope of scopes) {
-    const fileMap = collectInkFiles(scope.contentDir);
+    const localeInk = collectInkFiles(scope.contentDir);
+    const fileMap =
+      Object.keys(localeInk).length > 0
+        ? localeInk
+        : collectInkFiles(scenarioDir, scenarioDir, {}, { excludeDirs: ['locales'] });
     const cues = extractCuesFromInkFiles({
       fileMap,
       contentDir: scope.contentDir,
       scenarioDir,
       contactsMap: scope.contactsMap,
       includeAllChat,
+      strings: scope.strings,
+      manifestFiles: scope.manifestFiles,
     });
     allSections.push({ ...scope, cues });
   }
@@ -1155,7 +1235,11 @@ function runVoiceCheck(flags, scenariosDir) {
       // Check Ink tags
       const entrypoints = resolveScenarioEntrypoints(scenarioDir);
       if (entrypoints.length > 0 && fs.existsSync(variant.contentDir)) {
-        const inkFiles = collectInkFiles(variant.contentDir);
+        const localeInk = collectInkFiles(variant.contentDir);
+        const inkFiles =
+          Object.keys(localeInk).length > 0
+            ? localeInk
+            : collectInkFiles(scenarioDir, scenarioDir, {}, { excludeDirs: ['locales'] });
         for (const [relInk, src] of Object.entries(inkFiles)) {
           const lines = src.split(/\r?\n/);
           for (let i = 0; i < lines.length; i += 1) {

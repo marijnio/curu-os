@@ -74,6 +74,7 @@ Each scenario folder under `scenarios/<scenario_id>/` requires a `scenario.json`
 ## Key Fields
 
 - **`locale` / `locales` + `defaultLocale`**: Single-language hint (`locale`) or multilingual overlay list (`locales`, `defaultLocale`).
+- **`stringsFile`** *(locale overlay optional)*: Path to a locale's translation catalog (defaults to `"strings.json"` for non-default locales using a shared root `story.ink`; set `false` to disable lookup).
 - **`startTime`**: 24-hour `"HH:MM"` string (e.g. `"09:00"`).
 - **`playerPrompt`**: Prompts for a pre-start variable (`variableName`, defaults to `"player_name"`) exposed to Ink `{var}` and `{{var}}` templates.
 - **`theme`**: Customizes `osName`, `osVersion`, `windowTitle`, `wallpaperColor`, and `wallpaperImage`.

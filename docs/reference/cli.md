@@ -15,6 +15,7 @@ curu-os <command> [options]
 | `curu-os preview` | Preview the built static bundle locally |
 | `curu-os compile` | Compile `.ink` stories to `.json` in the scenarios directory |
 | `curu-os validate` | Validate `index.json`, `scenario.json` manifests, Ink scripts, and asset paths |
+| `curu-os i18n <subcommand>` | Extract `# ID:` keys, inspect translation status, and export/import `strings.json` |
 | `curu-os voice <subcommand>` | Export voice scripts, import/convert audio clips, and audit voice assets |
 | `curu-os init [dir]` | Scaffold a new standalone scenario repository |
 | `curu-os sync-skill` | Refresh Antigravity authoring skill & constraints rule from the installed engine |
@@ -69,3 +70,24 @@ Extracts voice cues (and optionally all chat lines) from `.ink` files:
 Audits scenarios for missing audio files, uncompressed `.wav` files, oversized clips (`> 500 KB`), and duration mismatches (`> 2 s` drift vs `scenario.json`).
 
 - `--scenario <id>` — Audit a single scenario ID (defaults to all scenarios)
+
+---
+
+## `curu-os i18n` Subcommands
+
+Manage single-source-of-truth Ink translations (`story.ink` + `locales/<lang>/strings.json`):
+
+| Subcommand | Description |
+| :--- | :--- |
+| `curu-os i18n extract` | Inject `# ID:` tags into untagged `story.ink` lines/choices and sync `locales/<lang>/strings.json` |
+| `curu-os i18n status` | Report translation coverage, untagged lines, missing/orphaned keys, and `{var}` placeholder checks |
+| `curu-os i18n export --scenario <id> --locale <lang> --out <file.csv\|file.json>` | Export a bilingual translator sheet (`id`, `knot`, `kind`, `speaker`, `source`, `translation`) |
+| `curu-os i18n import <file.csv\|file.json> --scenario <id> --locale <lang>` | Import translated rows back into `locales/<lang>/strings.json` |
+
+### `i18n extract` Flags
+
+- `--scenario <id>` — Limit extraction to one scenario (defaults to all shared-story multilingual scenarios)
+- `--prefill-source` — Populate newly added keys with default-language source text instead of `""`
+- `--include-default` — Also generate/sync `strings.json` for `defaultLocale`
+- `--prune` — Remove orphaned keys no longer referenced in `story.ink`
+- `--dry-run` — Preview changes without modifying `.ink` or `strings.json` files

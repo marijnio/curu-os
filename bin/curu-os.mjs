@@ -9,6 +9,7 @@ import { compileAllScenarios } from '../scripts/compile-ink.mjs';
 import { validateScenarios } from '../scripts/validate-scenarios.mjs';
 import { curuScenariosPlugin } from '../scripts/scenarios-plugin.mjs';
 import { runVoiceCommand } from '../scripts/voice-tools.mjs';
+import { runI18nCommand } from '../scripts/i18n-tools.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -170,6 +171,7 @@ Commands:
   preview     Preview the built static bundle locally
   compile     Compile .ink stories to .json in the scenarios directory
   validate    Validate index.json, scenario.json manifests, Ink scripts, and assets
+  i18n        Extract, inspect, export, and import story.ink translations
   voice       Convert, import, script, and audit voice clips (import | script | check)
   init        Scaffold a new standalone scenario repository
   sync-skill  Refresh Antigravity authoring skill & constraints rule from installed engine
@@ -343,6 +345,7 @@ function runInit(args, flags) {
           dev: 'curu-os dev',
           validate: 'curu-os validate',
           'compile:ink': 'curu-os compile',
+          i18n: 'curu-os i18n',
           voice: 'curu-os voice',
           build: 'curu-os build',
           preview: 'curu-os preview',
@@ -565,7 +568,7 @@ function runSyncSkill(args) {
   }
 }
 
-function resolveVoiceScenariosDir() {
+function resolveDefaultScenariosDir() {
   if (process.env.CURU_SCENARIOS_DIR) {
     return path.resolve(process.cwd(), process.env.CURU_SCENARIOS_DIR);
   }
@@ -584,7 +587,13 @@ async function main() {
   const rawArgv = process.argv.slice(2);
   if (rawArgv[0] === 'voice') {
     runVoiceCommand(rawArgv.slice(1), {
-      defaultScenariosDir: resolveVoiceScenariosDir(),
+      defaultScenariosDir: resolveDefaultScenariosDir(),
+    });
+    return;
+  }
+  if (rawArgv[0] === 'i18n') {
+    runI18nCommand(rawArgv.slice(1), {
+      defaultScenariosDir: resolveDefaultScenariosDir(),
     });
     return;
   }

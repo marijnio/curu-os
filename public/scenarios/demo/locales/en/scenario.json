@@ -3,7 +3,6 @@
   "subtitle": "Day 1 Shift · Archive Operations",
   "description": "A short introductory shift inside Meridian Archive. Check your onboarding voice note, inspect the morning briefing, and decide how to handle an unlogged 02:14 AM vault entry.",
   "dayLabel": "Monday · Day 1",
-  "storyFile": "story.ink",
   "playerPrompt": {
     "label": "Your Name",
     "placeholder": "e.g. Alex Mercer",

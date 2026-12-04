@@ -3,11 +3,12 @@
   "subtitle": "Dag 1 Dienst · Archiefoperaties",
   "description": "Een korte kennismakingsdienst bij Meridian Archief. Beluister je welkomstbericht, bekijk de ochtendbriefing en bepaal hoe je omgaat met een ongeregistreerde kluistoegang om 02:14.",
   "dayLabel": "Maandag · Dag 1",
-  "storyFile": "story.ink",
+  "stringsFile": "strings.json",
   "playerPrompt": {
     "label": "Jouw naam",
     "placeholder": "bijv. Alex Mercer",
-    "helperText": "Collega’s en werkinstructies spreken je met deze naam aan."
+    "helperText": "Collega’s en werkinstructies spreken je met deze naam aan.",
+    "defaultValue": "Analist"
   },
   "contacts": [
     {
